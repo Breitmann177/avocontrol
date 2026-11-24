@@ -625,7 +625,7 @@ PROTECTED = {"gnome-shell", "Xwayland", "gdm", "gdm-wayland-session", "gnome-ses
 
 
 def _nvidia_nodes():
-    nodes = set(glob.glob("/dev/nvidia*"))
+    nodes = set(glob.glob("/dev/nvidia*") + glob.glob("/dev/nvidia-caps/nvidia-cap*"))
     for d in glob.glob("/sys/class/drm/*"):
         if _read(os.path.join(d, "device", "vendor")) == "0x10de":
             name = os.path.basename(d)
@@ -662,11 +662,6 @@ def _gpu_users():
             except OSError:
                 continue
     return out
-
-
-def _caller_uid():
-    v = os.environ.get("PKEXEC_UID", "")
-    return int(v) if v.isdigit() else None
 
 
 def op_gpu_users(a):
@@ -722,106 +717,122 @@ class _SupergfxPaused:
         return False
 
 
+def _nvidia_pci():
+    return [d for d in glob.glob("/sys/bus/pci/devices/*")
+            if _read(os.path.join(d, "vendor")) == "0x10de"
+            and (_read(os.path.join(d, "class")) or "").startswith("0x03")]
+
+
+def _gpu_firmware(name):
+    path = os.path.join(ARMOURY, name, "current_value")
+    return path if os.path.exists(path) else os.path.join(NB_WMI, name)
+
+
+def _gpu_switch(a, switch):
+    import fcntl
+    with open("/run/g-helper-linux-gpu.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise OpError("GPU-Umschaltung läuft bereits")
+        with _SupergfxPaused():
+            return switch(a)
+
+
 def op_gpu_eco(a):
-    with _SupergfxPaused():
-        return _gpu_eco(a)
+    return _gpu_switch(a, _gpu_eco)
 
 
 def _gpu_eco(a):
-    import signal
     import time
-    dg = os.path.join(ARMOURY, "dgpu_disable", "current_value")
-    if not os.path.exists(dg):
-        dg = os.path.join(NB_WMI, "dgpu_disable")
-    if not os.path.exists(dg):
+    dg = _gpu_firmware("dgpu_disable")
+    state = _read(dg)
+    if state not in ("0", "1"):
         raise OpError("dgpu_disable wird vom Kernel nicht bereitgestellt")
-    mux = _read(os.path.join(ARMOURY, "gpu_mux_mode", "current_value")) or _read(os.path.join(NB_WMI, "gpu_mux_mode"))
-    if mux == "0":
-        raise OpError("MUX steht auf Ultimativ – erst Standard + Neustart")
-    if _read(dg) == "1":
+    if _read(_gpu_firmware("gpu_mux_mode")) != "1":
+        raise OpError("Eco benötigt einen bestätigten Hybrid-MUX")
+    if state == "1" and not _nvidia_pci():
+        _supergfx_set_mode("Integrated")
         return "bereits Eco"
-    caller = _caller_uid()
 
-    def may_kill(uid, name):
-        # Eigene Programme des Aufrufers und Dienst-Benutzer (z. B. ollama → llama-server),
-        # nie root, nie andere echte Benutzer, nie den Desktop selbst
-        return name not in PROTECTED and uid != 0 and (uid == caller or uid < 1000)
+    for card in _nvidia_pci():
+        if _read(os.path.join(card, "boot_vga")) != "0":
+            raise OpError("Eco nicht möglich: NVIDIA ist die primäre Grafikkarte")
+        connectors = glob.glob(os.path.join(card, "drm/card*/card*-*/status"))
+        if any(_read(path) != "disconnected" for path in connectors):
+            raise OpError("Eco nicht möglich: NVIDIA-Anschluss ist belegt oder sein Status ist unklar")
 
-    # 1) Programme beenden, die die Karte offen halten. kill="all": alle erlaubten ohne Rückfrage.
-    #    Mehrere Runden, weil sich Programme die Karte zwischendurch neu öffnen können
-    #    (z. B. über D-Bus neu gestartet).
-    kill_all = a.get("kill") == "all"
-    wanted = set() if kill_all else {int(x) for x in (a.get("kill") or []) if str(x).isdigit()}
-    closed = set()
-    for _ in range(4):
-        targets = [(p, n) for p, u, n in _gpu_users() if may_kill(u, n) and (kill_all or p in wanted)]
-        if not targets:
-            break
-        for pid, name in targets:
-            closed.add(name)
-            try:
-                os.kill(pid, signal.SIGTERM)
-            except OSError:
-                pass
-        deadline = time.time() + 3
-        while time.time() < deadline and any(p in {t for t, _ in targets} for p, _, _ in _gpu_users()):
-            time.sleep(0.2)
-        for pid, _ in targets:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except OSError:
-                pass
-        time.sleep(0.3)
     left = _gpu_users()
     if left:
         raise OpError("BUSY:" + json.dumps(sorted({n for _, _, n in left})))
-    # 2) NVIDIA-Dienste stoppen, Treiber entladen
-    for svc in NV_SERVICES:
-        _run_quiet(["systemctl", "stop", svc], timeout=30)
-    if os.path.exists("/sys/module/nvidia"):
-        r = _run_quiet(["modprobe", "-r"] + NV_MODULES, timeout=30)
-        if os.path.exists("/sys/module/nvidia"):
-            for svc in NV_SERVICES:
-                _run_quiet(["systemctl", "start", svc])
-            raise OpError("NVIDIA-Treiber ließ sich nicht entladen: " + (r.stderr.strip() or "in Benutzung"))
-    # 3) dGPU abschalten
-    _write(dg, 1)
-    if _read(dg) != "1":
-        raise OpError("Eco wurde von der Firmware nicht bestätigt")
-    _supergfx_set_mode("Integrated")
-    return "Eco" + (" – beendet: " + ", ".join(sorted(closed)) if closed else "")
+    stopped = []
+    driver_loaded = os.path.exists("/sys/module/nvidia")
+    try:
+        for svc in NV_SERVICES:
+            if _run_quiet(["systemctl", "is-active", "-q", svc]).returncode == 0:
+                stopped.append(svc)
+                if _run_quiet(["systemctl", "stop", svc], timeout=30).returncode != 0:
+                    raise OpError("NVIDIA-Dienst konnte nicht angehalten werden: " + svc)
+        if driver_loaded:
+            r = _run_quiet(["modprobe", "-r"] + NV_MODULES, timeout=30)
+            if r.returncode != 0 or os.path.exists("/sys/module/nvidia"):
+                raise OpError("NVIDIA-Treiber ließ sich nicht entladen: " + (r.stderr.strip() or "in Benutzung"))
+        _write(dg, 1)
+        for _ in range(10):
+            if _read(dg) == "1" and not _nvidia_pci():
+                _supergfx_set_mode("Integrated")
+                return "Eco"
+            time.sleep(0.3)
+        raise OpError("Eco unbestätigt: Firmware oder PCI-Zustand widerspricht")
+    except (OpError, OSError) as error:
+        try:
+            if state == "0" and _read(dg) != "0":
+                _write(dg, 0)
+                _write("/sys/bus/pci/rescan", 1)
+            if driver_loaded:
+                for mod in ("nvidia_drm", "nvidia_uvm"):
+                    if _run_quiet(["modprobe", mod], timeout=30).returncode:
+                        raise OpError("Treiber konnte nicht wieder geladen werden: " + mod)
+            for svc in stopped:
+                if _run_quiet(["systemctl", "start", "--no-block", svc]).returncode:
+                    raise OpError("Dienst konnte nicht wieder gestartet werden: " + svc)
+        except (OpError, OSError) as rollback:
+            raise OpError(f"{error}; Wiederherstellung fehlgeschlagen: {rollback}") from error
+        raise
 
 
 def op_gpu_standard(a):
-    with _SupergfxPaused():
-        result = _gpu_standard(a)
-        _supergfx_set_mode("Hybrid")
-        return result
+    return _gpu_switch(a, _gpu_standard)
 
 
 def _gpu_standard(a):
     import time
-    dg = os.path.join(ARMOURY, "dgpu_disable", "current_value")
-    if not os.path.exists(dg):
-        dg = os.path.join(NB_WMI, "dgpu_disable")
-    if os.path.exists(dg) and _read(dg) == "1":
-        _write(dg, 0)
-        time.sleep(1.0)
+    dg = _gpu_firmware("dgpu_disable")
+    if _blacklisted_nvidia():
+        raise OpError("NVIDIA-Treiber ist gesperrt")
+    if os.path.exists(dg):
+        if _read(dg) != "0":
+            _write(dg, 0)
         if _read(dg) != "0":
             raise OpError("Standard wurde von der Firmware nicht bestätigt")
     _write("/sys/bus/pci/rescan", 1)
-    time.sleep(1.0)
-    if not _blacklisted_nvidia():
-        r = _run_quiet(["modprobe", "nvidia_drm"], timeout=60)
-        _run_quiet(["modprobe", "nvidia_uvm"], timeout=30)
-        if not os.path.exists("/sys/module/nvidia"):
-            raise OpError("NVIDIA-Treiber ließ sich nicht laden: " + (r.stderr.strip() or "?"))
-        _run_quiet(["systemctl", "start", "--no-block", "nvidia-powerd.service"])
-    if not any(_read(os.path.join(d, "vendor")) == "0x10de" and
-               (_read(os.path.join(d, "class")) or "").startswith("0x03")
-               for d in glob.glob("/sys/bus/pci/devices/*")):
+    for _ in range(10):
+        if _nvidia_pci():
+            break
+        time.sleep(0.5)
+    else:
         raise OpError("NVIDIA-GPU nach Wiedereinschalten nicht am PCI-Bus erkannt")
-    return "Standard"
+    for mod in ("nvidia_drm", "nvidia_uvm"):
+        r = _run_quiet(["modprobe", mod], timeout=30)
+        if r.returncode:
+            raise OpError("NVIDIA-Treiber konnte nicht geladen werden: " + r.stderr.strip())
+    for _ in range(10):
+        if any(os.path.basename(os.path.realpath(os.path.join(d, "driver"))) == "nvidia"
+               for d in _nvidia_pci()) and os.path.exists("/dev/nvidia-uvm"):
+            _supergfx_set_mode("Hybrid")
+            return "Standard"
+        time.sleep(0.5)
+    raise OpError("NVIDIA-GPU oder UVM noch nicht betriebsbereit")
 
 
 def _blacklisted_nvidia():

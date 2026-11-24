@@ -139,7 +139,7 @@ class Controller:
         # Auf Kerneln ohne dieses Attribut wird der Wert nur gespeichert.
         if "ppt_apu_sppt" in arm:
             armoury("ppt_apu_sppt", m["cross"])
-        if "nv_dynamic_boost" in arm and self.gpu_hw != "eco":
+        if "nv_dynamic_boost" in arm and ui_mode != "standard":
             armoury("nv_dynamic_boost", m["dyn_boost"])
         if self.caps["rapl"]:
             ops.append({"op": "rapl", "pl1": m["pl1"], "pl2": m["pl2"]})
@@ -262,7 +262,7 @@ class Controller:
         if hw.nvidia_blacklisted():
             return ("NVIDIA-Treiber ist per Kernel-Parameter (module_blacklist) gesperrt – "
                     "nur Eco ist möglich.")
-        if self.caps.get("nvidia") and not hw.nvidia_driver_loaded() and self.gpu_hw != "eco":
+        if self.caps.get("nvidia") and not hw.nvidia_driver_loaded() and ui_mode != "standard":
             return "NVIDIA-Treiber ist nicht geladen."
         return None
 
@@ -379,88 +379,43 @@ class Controller:
         hw.run_async(hw.set_gpu_mode, done, target)
 
     # -- Eco sofort (wie unter Windows) ------------------------------------
-    def _eco_now(self, from_auto=False, kill=None):
-        """dGPU sofort abschalten. Hält der Desktop die Karte, fällt es auf „beim Abmelden“ zurück."""
-        self.gpu_busy = True
-        self.emit("gpu_busy", "eco")
-
-        def got_users(res):
-            r = res[0] if res else {}
-            try:
-                users = json.loads(r.get("msg") or "[]") if r.get("ok") else None
-            except ValueError:
-                users = None
-            if users is None:
-                self.gpu_busy = False
-                self.toast(f"GPU: {r.get('msg', 'Helfer nicht erreichbar')}")
-                self.refresh_gpu()
-                return
-            users = [u for u in users if u.get("pid") != os.getpid()]
-            if any(u.get("protected") for u in users):
-                # Systemprozess hält die Karte → nicht abmelden, nur Bescheid geben
-                self.gpu_busy = False
-                names = ", ".join(sorted({u["name"] for u in users if u.get("protected")}))
-                if from_auto:
-                    print("[gpu] Eco übersprungen: dGPU wird benutzt von", names)
-                else:
-                    self.toast(f"Eco gerade nicht möglich – die dGPU wird benutzt von: {names}")
-                self.refresh_gpu()
-                return
-            if users and from_auto:
-                # automatischer Wechsel (z. B. Netzteil ab): nie ungefragt Programme beenden
-                self.gpu_busy = False
-                self.refresh_gpu()
-                print("[gpu] Eco übersprungen: Programme nutzen die dGPU:", [u["name"] for u in users])
-                return
-            # Keine Programme oder Dienste ungefragt beenden.
-            if users:
-                self.gpu_busy = False
-                self.toast("Eco: bitte zuerst GPU-Anwendungen schließen: " + ", ".join(sorted({u["name"] for u in users})))
-                self.refresh_gpu()
-                return
-            self.helper.submit([{"op": "gpu_eco"}], done)
-
-        def done(res):
-            self.gpu_busy = False
-            r = res[0] if res else {}
-            if r.get("ok"):
-                self.gpu_pending = None
-                if "beendet:" in (r.get("msg") or ""):
-                    self.toast("Eco: " + r["msg"].split("beendet:", 1)[1].strip() + " beendet (hat die dGPU benutzt)")
-            else:
-                msg = r.get("msg", "")
-                if msg.startswith("BUSY:"):
-                    try:
-                        names = ", ".join(json.loads(msg[5:]))
-                    except ValueError:
-                        names = msg[5:]
-                    self.toast(f"Eco nicht möglich – die dGPU wird noch benutzt von: {names}")
-                else:
-                    self.toast(f"GPU: {msg}")
-            def check():
-                if r.get("ok") and self.gpu_hw == "eco":
-                    self.osd("GPU Modus", GPU_LABELS["eco"])
-                elif r.get("ok"):
-                    self.toast("Eco noch nicht bestätigt: Hardwarestatus prüfen.")
-            self.refresh_gpu(check)
-        self.helper.submit([{"op": "gpu_users"}], got_users)
+    def _eco_now(self, from_auto=False):
+        self._switch_gpu_live("eco", from_auto)
 
     def _standard_now(self):
+        self._switch_gpu_live("standard")
+
+    def _switch_gpu_live(self, target, from_auto=False):
         self.gpu_busy = True
-        self.emit("gpu_busy", "standard")
+        self.emit("gpu_busy", target)
 
         def done(res):
-            self.gpu_busy = False
-            if self._report(res, "GPU"):
-                def check():
-                    if self.gpu_hw == "standard" and hw.nvidia_driver_loaded():
-                        self.osd("GPU Modus", GPU_LABELS["standard"])
-                    else:
-                        self.toast("Standard noch nicht bereit: GPU oder Treiber nicht erkannt.")
-                self.refresh_gpu(check)
+            r = res[0] if res else {}
+            msg = r.get("msg", "")
+            if msg.startswith("BUSY:"):
+                try:
+                    names = ", ".join(json.loads(msg[5:]))
+                except ValueError:
+                    names = msg[5:]
+                message = f"Eco nicht möglich – die dGPU wird noch benutzt von: {names}"
+                if from_auto:
+                    print("[gpu]", message)
+                else:
+                    self.toast(message)
+                ok = False
             else:
-                self.refresh_gpu()
-        self.helper.submit([{"op": "gpu_standard"}], done)
+                ok = bool(res) and self._report(res, "GPU")
+
+            def check():
+                self.gpu_busy = False
+                if ok and self.gpu_hw == target:
+                    self.osd("GPU Modus", GPU_LABELS[target])
+                elif ok:
+                    self.toast("GPU-Wechsel durch Hardwarestatus noch nicht bestätigt.")
+                self.emit("gpu", self.gpu_hw)
+            self.refresh_gpu(check)
+
+        self.helper.submit([{"op": "gpu_" + target}], done)
 
     # ------------------------------------------------------------ Bildschirm
     def set_screen(self, mode):

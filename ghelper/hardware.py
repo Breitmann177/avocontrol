@@ -157,11 +157,6 @@ class Sensors:
             if read(os.path.join(d, "type")) == "Mains":
                 self.ac = Path(d)
                 break
-        self.nvidia_pci = None
-        for d in glob.glob("/sys/bus/pci/devices/*"):
-            if read(os.path.join(d, "vendor")) == "0x10de" and (read(os.path.join(d, "class")) or "").startswith("0x03"):
-                self.nvidia_pci = Path(d)
-                break
         # AMD-dGPU (z. B. Radeon RX in G14/Strix): amdgpu-hwmon, dessen Gerät NICHT boot_vga ist
         self.amd_dgpu_temp = None
         for d in glob.glob("/sys/class/hwmon/hwmon*"):
@@ -172,11 +167,7 @@ class Sensors:
         self._gpu_busy = False
 
     def dgpu_active(self):
-        # PCI-Gerät nach Eco/Standard erneut finden; in Eco kann es komplett verschwinden.
-        self.nvidia_pci = next((Path(d) for d in glob.glob("/sys/bus/pci/devices/*")
-                                if read(os.path.join(d, "vendor")) == "0x10de"
-                                and (read(os.path.join(d, "class")) or "").startswith("0x03")), None)
-        return bool(self.nvidia_pci and read(self.nvidia_pci / "power" / "runtime_status") == "active")
+        return any(read(p / "power/runtime_status") == "active" for p in nvidia_pci_devices())
 
     def _poll_gpu_temp(self):
         # nvidia-smi nur, wenn die dGPU ohnehin wach ist – sonst würde sie aufgeweckt
@@ -426,7 +417,7 @@ class RootHelper:
             return [{"op": o.get("op"), "ok": False, "msg": "Helfer nicht installiert (install.sh)"} for o in ops]
         cmd = ["pkexec", str(self.path)]
         try:
-            r = subprocess.run(cmd, input=json.dumps({"ops": ops}), capture_output=True, text=True, timeout=60)
+            r = subprocess.run(cmd, input=json.dumps({"ops": ops}), capture_output=True, text=True, timeout=210 if any(o.get("op") in {"gpu_eco", "gpu_standard"} for o in ops) else 60)
         except (OSError, subprocess.TimeoutExpired) as e:
             return [{"op": o.get("op"), "ok": False, "msg": str(e)} for o in ops]
         if r.returncode in (126, 127):
@@ -482,30 +473,33 @@ def nvidia_blacklisted():
     return False
 
 
+def nvidia_pci_devices():
+    return [p for p in Path("/sys/bus/pci/devices").glob("*")
+            if read(p / "vendor") == "0x10de" and (read(p / "class") or "").startswith("0x03")]
+
+
+def nvidia_bound():
+    return any((p / "driver").is_symlink() and (p / "driver").resolve().name == "nvidia"
+               for p in nvidia_pci_devices())
+
+
 def gpu_mode():
     """→ eco | standard | ultimate | None"""
     mux = armoury_attr("gpu_mux_mode")
     if mux and mux["current"] == 0:
         return "ultimate"
     dg = armoury_attr("dgpu_disable")
+    if dg and has_nvidia():
+        on_bus = bool(nvidia_pci_devices())
+        if dg["current"] == 1 and not on_bus:
+            return "eco"
+        if dg["current"] == 0 and nvidia_bound() and Path("/dev/nvidia-uvm").exists():
+            return "standard"
+        return None
     if dg and dg["current"] == 1:
         return "eco"
-    if has_dgpu() and (dg or mux):
-        # direkt an der Hardware ablesen (supergfxd kann danebenliegen):
-        # dGPU auf dem PCI-Bus → Standard, sonst Eco (Karte entfernt)
-        on_bus = any((read(os.path.join(d, "class")) or "").startswith("0x03")
-                     and read(os.path.join(d, "boot_vga")) == "0"
-                     for d in glob.glob("/sys/bus/pci/devices/*"))
-        if dg and dg["current"] == 0:
-            return "standard" if on_bus else None
-        return "standard" if on_bus else "eco"
     ok, out = run(["supergfxctl", "-g"], timeout=5)
-    if ok:
-        return GFX_TO_UI.get(out.strip().splitlines()[-1].strip())
-    dg = armoury_attr("dgpu_disable")
-    if dg and dg["current"] is not None:
-        return "eco" if dg["current"] == 1 else "standard"
-    return None
+    return GFX_TO_UI.get(out.strip().splitlines()[-1].strip()) if ok and out.strip() else None
 
 
 def gpu_pending():
