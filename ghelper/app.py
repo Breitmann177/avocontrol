@@ -47,6 +47,9 @@ class GHelperApp(Adw.Application):
     def do_command_line(self, cmdline):
         opts = cmdline.get_options_dict().end().unpack()
         if self.window is None:
+            if Gdk.Display.get_default() is None:
+                print("G-Helper benötigt eine erreichbare grafische Sitzung.", file=sys.stderr)
+                return 1
             self._setup(dry_run=bool(opts.get("no-apply")) or bool(opts.get("screenshot")))
             if not opts.get("hidden") or opts.get("screenshot"):
                 self.window.present()

@@ -139,7 +139,7 @@ class Controller:
         # Auf Kerneln ohne dieses Attribut wird der Wert nur gespeichert.
         if "ppt_apu_sppt" in arm:
             armoury("ppt_apu_sppt", m["cross"])
-        if "nv_dynamic_boost" in arm and ui_mode != "standard":
+        if "nv_dynamic_boost" in arm and self.gpu_hw != "eco":
             armoury("nv_dynamic_boost", m["dyn_boost"])
         if self.caps["rapl"]:
             ops.append({"op": "rapl", "pl1": m["pl1"], "pl2": m["pl2"]})
