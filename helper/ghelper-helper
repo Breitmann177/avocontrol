@@ -735,8 +735,76 @@ def _gpu_switch(a, switch):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise OpError("GPU-Umschaltung läuft bereits")
+        if switch is _gpu_cardwire:
+            return switch(a)
+        if _cardwire_property().returncode == 0 or _service_running("cardwired"):
+            raise OpError("Cardwire ist aktiv. Für Firmware-Umschaltung zuerst Cardwire beenden.")
         with _SupergfxPaused():
             return switch(a)
+
+
+def _service_running(name):
+    r = _run_quiet(["/usr/bin/systemctl", "show", "--property=ActiveState", "--value",
+                    name + ".service"], timeout=5)
+    if r.returncode or not r.stdout.strip():
+        raise OpError(f"Dienstzustand von {name} konnte nicht geprüft werden")
+    return r.stdout.strip() not in ("inactive", "failed")
+
+
+def _cardwire_property(value=None):
+    cmd = ["/usr/bin/busctl", "--system", "--auto-start=no",
+           "get-property" if value is None else "set-property",
+           "org.opengamingcollective.cardwire", "/org/opengamingcollective/cardwire",
+           "org.opengamingcollective.cardwire.Mode", "Mode"]
+    if value is not None:
+        cmd.extend(["u", str(value)])
+    return _run_quiet(cmd, timeout=12)
+
+
+def op_gpu_cardwire(a):
+    return _gpu_switch(a, _gpu_cardwire)
+
+
+def _gpu_cardwire(a):
+    target = {"eco": 0, "standard": 1}.get(a.get("mode"))
+    if target is None:
+        raise OpError("Cardwire-Modus muss Eco oder Standard sein")
+    if _service_running("supergfxd") or _service_running("switcheroo-control"):
+        raise OpError("Für Cardwire müssen supergfxd und switcheroo-control gestoppt sein")
+    before = _cardwire_property()
+    if before.returncode:
+        raise OpError("Cardwire-Dienst oder Modus-Schnittstelle nicht erreichbar")
+    if target == 0:
+        if before.stdout.strip() == "u 0":
+            return "Cardwire: RTX-Zugriff bereits gesperrt"
+        cards = _nvidia_pci()
+        if (_read(_gpu_firmware("gpu_mux_mode")) != "1"
+                or _read(_gpu_firmware("dgpu_disable")) != "0" or len(cards) != 1):
+            raise OpError("Cardwire-Eco benötigt bestätigten Hybrid-MUX und genau eine sichtbare NVIDIA-GPU")
+        card = cards[0]
+        if _read(os.path.join(card, "boot_vga")) != "0":
+            raise OpError("Cardwire-Eco nicht möglich: NVIDIA ist die primäre Grafikkarte")
+        connectors = glob.glob(os.path.join(card, "drm/card*/card*-*/status"))
+        if not connectors or any(_read(path) != "disconnected" for path in connectors):
+            raise OpError("Cardwire-Eco nicht möglich: NVIDIA-Anschluss ist belegt oder unklar")
+    try:
+        result = _cardwire_property(target)
+        after = _cardwire_property()
+        if result.returncode or after.returncode or after.stdout.strip() != f"u {target}":
+            raise OpError(result.stderr.strip() or after.stderr.strip() or "Modus nicht bestätigt")
+    except OpError as error:
+        # Hybrid gibt auch bei einem nur teilweise ausgeführten Eco-Versuch die Geräte frei.
+        try:
+            if _cardwire_property(1).returncode:
+                raise OpError("Moduswechsel fehlgeschlagen")
+        except OpError as rollback:
+            raise OpError(f"Cardwire: {error}; Hybrid konnte nicht wiederhergestellt werden") from rollback
+        raise OpError(f"Cardwire: {error}") from error
+    if target == 1 and (not os.path.exists("/dev/nvidia-uvm") or not any(
+            os.path.basename(os.path.realpath(os.path.join(card, "driver"))) == "nvidia"
+            for card in _nvidia_pci())):
+        raise OpError("Cardwire ist auf Hybrid, aber NVIDIA-Treiber oder UVM ist nicht verfügbar")
+    return "Cardwire: " + ("RTX-Zugriff gesperrt" if target == 0 else "Hybrid")
 
 
 def op_gpu_eco(a):
@@ -842,6 +910,7 @@ def _blacklisted_nvidia():
 
 
 OPS = {
+    "gpu_cardwire": op_gpu_cardwire,
     "gpu_users": op_gpu_users,
     "gpu_eco": op_gpu_eco,
     "gpu_standard": op_gpu_standard,

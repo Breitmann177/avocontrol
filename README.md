@@ -150,6 +150,61 @@ Die mitgelieferten Leise-Kurven erfüllen das.
 * **tuned-ppd** (Fedora-Standard) kann Profil/EPP beim Netzteilwechsel
   überschreiben. Bei Bedarf im Extra-Fenster unter „ASUS-Dienste“ stoppen.
 
+## Optionales Cardwire-Backend
+
+Standardmäßig verwendet G-Helper den bisherigen Firmware-Pfad. Cardwire ist
+eine separate Option für Eco und Standard auf Wayland im Hybrid-MUX mit
+Intel-iGPU und einer NVIDIA-dGPU. Im Cardwire-Eco bleibt der NVIDIA-Treiber
+gebunden. Die Anzeige unterscheidet den gesperrten Zugriff vom PCI-Stromzustand
+(`D0`, `D3hot`, `D3cold`).
+
+Für Cardwire muss die dGPU zunächst im Firmware-Standard sichtbar und
+betriebsbereit sein. `cardwired` darf nur laufen, wenn `supergfxd` und
+`switcheroo-control` gestoppt und gegen Reaktivierung gesichert sind.
+Die Paketkonflikte vor dem Wechsel prüfen und Cardwires eigene Akku- und
+Bildschirm-Automatik deaktivieren. Übersicht, Lüfter, Leistungsprofile,
+Beleuchtung und Ladelimit bleiben über G-Helper bedienbar.
+
+Nach Beenden der laufenden Tray-Instanz startet
+`GHELPER_GPU_BACKEND=cardwire g-helper-linux` die Oberfläche mit dem optionalen
+Backend. Die vorhandenen Eco- und Standard-Schaltflächen verwenden dann
+Cardwire Integrated und Hybrid. Ultimativ ist über den Firmware-Pfad verfügbar.
+
+Zum Rückwechsel Cardwire auf Hybrid stellen, `cardwired` stoppen, die für den
+Test angelegten Dienst- und D-Bus-Änderungen entfernen und die ursprünglichen
+Dienste wiederherstellen. G-Helper ohne `GHELPER_GPU_BACKEND` neu starten und
+Firmware-Standard anhand von PCI, NVIDIA-Treiber und UVM prüfen.
+
+### Live-Abnahme auf dem Zephyrus G16
+
+Fedora 45, GNOME/Wayland, Intel Xe und RTX 5070 Laptop GPU mit NVIDIA-Treiber
+620.70.06. Cardwire 0.12.3 lief für den Test aus dem signierten Terra-Paket
+mit erweiterter NVIDIA-Sperre und ohne Modusautomatik. Die Messwerte sind
+der gesamte Laptop-Verbrauch am Akku aus Spannung × Strom. Es wurde nach
+acht Sekunden Wartezeit alle zwei Sekunden gemessen, mit leerem Ollama vor
+den KI-Tests und denselben geöffneten Desktop-Apps.
+
+| Modus | Messpunkte | Gesamtverbrauch (Median) | RTX |
+| --- | ---: | --- | --- |
+| Firmware-Standard | 8 | 17,21–17,41 W (17,34 W) | D0, aktiv |
+| Firmware-Eco | 0 | — | Chromium und Ptyxis blockierten den Wechsel |
+| Cardwire-Eco 1 | 8 | 17,65–18,39 W (17,91 W) | D0 |
+| Cardwire-Eco 2 | 8 | 17,49–17,70 W (17,56 W) | D0 |
+| Cardwire-Eco 3 | 8 | 17,15–17,36 W (17,25 W) | D0 |
+
+Drei aufeinanderfolgende Eco–Standard-Zyklen waren möglich. Die RTX blieb in
+allen 24 Eco-Messpunkten bei D0. Die Messung belegt daher keine reproduzierbare
+Stromersparnis. Für einen vollständigen Vergleich muss Firmware-Eco mit
+freigegebenen NVIDIA-Geräten gemessen werden, gefolgt von denselben
+Cardwire-Zyklen unter diesen Bedingungen. Das Firmware-Backend bleibt Standard.
+
+Ein kurzer Prompt über Namiks Ollama-Code antwortete in Cardwire-Eco mit
+`qwen3.5:9b` bei 100 % CPU. Nach dem Wechsel zu Standard antwortete eine
+reguläre Namik-Anfrage bei 100 % GPU und 5,7 GB. Ollama lief zwischen den
+beiden Anfragen durchgehend. Der Rückweg auf Firmware-Standard stellte die
+ursprünglichen GPU-Dienste wieder her und entfernte die temporäre
+Cardwire-Unit und D-Bus-Konfiguration.
+
 ## Design-Herkunft
 
 Layout, Farben (`RForm.cs`), Button- und Reglerstil (`RButton.cs`, `Slider.cs`), Diagrammfarben

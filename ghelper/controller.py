@@ -30,6 +30,8 @@ class Controller:
               f" · dGPU {'ja' if self.caps['dgpu'] else 'nein'} · RGB {'ja' if self.caps['aura'] else 'nein'}")
         self.listeners = []
         self.gpu_hw = None              # tatsächlicher GPU-Modus
+        self.cardwire = os.environ.get("GHELPER_GPU_BACKEND") == "cardwire"
+        self.cardwire_power = None
         # NVIDIA-Treiber per Kernel-Parameter gesperrt (oder NVIDIA-Karte da, aber Treiber fehlt)
         # → nur Eco ist sicher. AMD-dGPU oder Eco-Modus (Karte vom Bus) sind davon nicht betroffen.
         self.nvidia_ok = not hw.nvidia_blacklisted() and (not self.caps["nvidia"] or hw.nvidia_driver_loaded())
@@ -239,20 +241,32 @@ class Controller:
     # ------------------------------------------------------------------- GPU
     def refresh_gpu(self, cb=None):
         def done(res):
-            mode, pending = (None, None) if isinstance(res, Exception) else res
+            mode, pending, power = (None, None, None) if isinstance(res, Exception) else res
             self.gpu_hw = mode
+            self.cardwire_power = power
             self.gpu_pending = pending if pending and pending != mode else None
             self.emit("gpu", self.gpu_hw)
             if cb:
                 cb()
-        hw.run_async(lambda: (hw.gpu_mode(), hw.gpu_pending_mode()), done)
+        if self.cardwire:
+            def cardwire_state():
+                mode = hw.cardwire_mode()
+                return mode, None, hw.cardwire_power_state() if mode == "eco" else None
+            hw.run_async(cardwire_state, done)
+        else:
+            hw.run_async(lambda: (hw.gpu_mode(), hw.gpu_pending_mode(), None), done)
 
     def gpu_label(self):
+        if self.cardwire and self.gpu_hw == "eco":
+            state = self.cardwire_power or "unbekannt"
+            return f"RTX-Zugriff gesperrt · {state}"
         return GPU_LABELS.get(self.gpu_hw, "–")
 
     def gpu_block_reason(self, ui_mode):
         """→ None, wenn der Modus wählbar ist, sonst ein Hinweistext (wird live geprüft)."""
         if ui_mode == "ultimate":
+            if self.cardwire:
+                return "Für Ultimativ zuerst zum Firmware-Backend wechseln."
             if not hw.armoury_attr("gpu_mux_mode"):
                 return "Dieses Modell hat keinen MUX-Schalter."
             if not self.cfg.data.get("ultimate_enabled", False):
@@ -295,6 +309,9 @@ class Controller:
     def _switch_gpu(self, target, from_auto=False, force_supergfx=False):
         if self.gpu_busy:
             self.toast("GPU-Umschaltung läuft bereits …")
+            return
+        if self.cardwire and target in ("eco", "standard") and not self.dry_run:
+            self._switch_gpu_live(target, from_auto)
             return
         # Eco <-> Standard immer direkt über den Root-Helfer (ohne Abmelden, ohne supergfxd).
         # Nur Ultimativ (MUX) läuft über supergfxctl und braucht einen Neustart.
@@ -409,13 +426,14 @@ class Controller:
             def check():
                 self.gpu_busy = False
                 if ok and self.gpu_hw == target:
-                    self.osd("GPU Modus", GPU_LABELS[target])
+                    self.osd("GPU Modus", self.gpu_label())
                 elif ok:
                     self.toast("GPU-Wechsel durch Hardwarestatus noch nicht bestätigt.")
                 self.emit("gpu", self.gpu_hw)
             self.refresh_gpu(check)
 
-        self.helper.submit([{"op": "gpu_" + target}], done)
+        op = {"op": "gpu_cardwire", "mode": target} if self.cardwire else {"op": "gpu_" + target}
+        self.helper.submit([op], done)
 
     # ------------------------------------------------------------ Bildschirm
     def set_screen(self, mode):
@@ -657,6 +675,8 @@ class Controller:
 
     def tick(self):
         self._ticks = getattr(self, "_ticks", 0) + 1
+        if self.cardwire and not self.gpu_busy and self._ticks % 5 == 0:
+            self.refresh_gpu()
         if getattr(self, "_kbd_restoring", 0) > 0:
             self._kbd_restoring -= 1
         self._track_kbd_brightness()

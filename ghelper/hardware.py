@@ -483,6 +483,38 @@ def nvidia_bound():
                for p in nvidia_pci_devices())
 
 
+def cardwire_mode():
+    ok, out = run(["/usr/bin/busctl", "--system", "--auto-start=no", "get-property",
+                   "org.opengamingcollective.cardwire", "/org/opengamingcollective/cardwire",
+                   "org.opengamingcollective.cardwire.Mode", "Mode"], timeout=3)
+    return {"u 0": "eco", "u 1": "standard"}.get(out.strip()) if ok else None
+
+
+def cardwire_power_state():
+    bus_name = "org.opengamingcollective.cardwire"
+    gpu_interface = bus_name + ".Gpu"
+    args = ["/usr/bin/busctl", "--system", "--auto-start=no", "--json=short", "call", bus_name]
+
+    def call(path, interface, method):
+        ok, out = run(args + [path, interface, method], timeout=2)
+        return json.loads(out)["data"] if ok else []
+
+    try:
+        objects = call("/org/opengamingcollective/cardwire",
+                       "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")
+        for path, interfaces in (objects[0] if objects else {}).items():
+            if gpu_interface not in interfaces:
+                continue
+            device = call(path, gpu_interface, "GetDevice")
+            # GetDevice returns the vendor and driver after the four GPU flags.
+            if len(device) > 9 and device[8:10] == ["Nvidia", "nvidia"]:
+                powers = call(path, gpu_interface, "PowerState")
+                return powers[0].strip() if powers else None
+    except (TypeError, ValueError, KeyError, AttributeError, IndexError):
+        pass
+    return None
+
+
 def gpu_mode():
     """→ eco | standard | ultimate | None"""
     mux = armoury_attr("gpu_mux_mode")
