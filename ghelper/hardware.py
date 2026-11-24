@@ -172,9 +172,11 @@ class Sensors:
         self._gpu_busy = False
 
     def dgpu_active(self):
-        if not self.nvidia_pci or not self.nvidia_pci.exists():
-            return False
-        return read(self.nvidia_pci / "power" / "runtime_status") == "active"
+        # PCI-Gerät nach Eco/Standard erneut finden; in Eco kann es komplett verschwinden.
+        self.nvidia_pci = next((Path(d) for d in glob.glob("/sys/bus/pci/devices/*")
+                                if read(os.path.join(d, "vendor")) == "0x10de"
+                                and (read(os.path.join(d, "class")) or "").startswith("0x03")), None)
+        return bool(self.nvidia_pci and read(self.nvidia_pci / "power" / "runtime_status") == "active")
 
     def _poll_gpu_temp(self):
         # nvidia-smi nur, wenn die dGPU ohnehin wach ist – sonst würde sie aufgeweckt
@@ -494,6 +496,8 @@ def gpu_mode():
         on_bus = any((read(os.path.join(d, "class")) or "").startswith("0x03")
                      and read(os.path.join(d, "boot_vga")) == "0"
                      for d in glob.glob("/sys/bus/pci/devices/*"))
+        if dg and dg["current"] == 0:
+            return "standard" if on_bus else None
         return "standard" if on_bus else "eco"
     ok, out = run(["supergfxctl", "-g"], timeout=5)
     if ok:

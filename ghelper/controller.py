@@ -412,16 +412,19 @@ class Controller:
                 self.refresh_gpu()
                 print("[gpu] Eco übersprungen: Programme nutzen die dGPU:", [u["name"] for u in users])
                 return
-            # Eco von Hand: Karte einfach ausschalten – Programme, die sie offen halten, werden
-            # vom Root-Helfer beendet (auch Dienste wie ollama/llama-server), ohne Rückfrage.
-            self.helper.submit([{"op": "gpu_eco", "kill": "all"}], done)
+            # Keine Programme oder Dienste ungefragt beenden.
+            if users:
+                self.gpu_busy = False
+                self.toast("Eco: bitte zuerst GPU-Anwendungen schließen: " + ", ".join(sorted({u["name"] for u in users})))
+                self.refresh_gpu()
+                return
+            self.helper.submit([{"op": "gpu_eco"}], done)
 
         def done(res):
             self.gpu_busy = False
             r = res[0] if res else {}
             if r.get("ok"):
                 self.gpu_pending = None
-                self.osd("GPU Modus", GPU_LABELS["eco"])
                 if "beendet:" in (r.get("msg") or ""):
                     self.toast("Eco: " + r["msg"].split("beendet:", 1)[1].strip() + " beendet (hat die dGPU benutzt)")
             else:
@@ -434,7 +437,12 @@ class Controller:
                     self.toast(f"Eco nicht möglich – die dGPU wird noch benutzt von: {names}")
                 else:
                     self.toast(f"GPU: {msg}")
-            self.refresh_gpu()
+            def check():
+                if r.get("ok") and self.gpu_hw == "eco":
+                    self.osd("GPU Modus", GPU_LABELS["eco"])
+                elif r.get("ok"):
+                    self.toast("Eco noch nicht bestätigt: Hardwarestatus prüfen.")
+            self.refresh_gpu(check)
         self.helper.submit([{"op": "gpu_users"}], got_users)
 
     def _standard_now(self):
@@ -444,8 +452,14 @@ class Controller:
         def done(res):
             self.gpu_busy = False
             if self._report(res, "GPU"):
-                self.osd("GPU Modus", GPU_LABELS["standard"])
-            self.refresh_gpu()
+                def check():
+                    if self.gpu_hw == "standard" and hw.nvidia_driver_loaded():
+                        self.osd("GPU Modus", GPU_LABELS["standard"])
+                    else:
+                        self.toast("Standard noch nicht bereit: GPU oder Treiber nicht erkannt.")
+                self.refresh_gpu(check)
+            else:
+                self.refresh_gpu()
         self.helper.submit([{"op": "gpu_standard"}], done)
 
     # ------------------------------------------------------------ Bildschirm

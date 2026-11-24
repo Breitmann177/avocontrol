@@ -711,7 +711,9 @@ class _SupergfxPaused:
         r = _run_quiet(["systemctl", "is-active", "-q", "supergfxd.service"], timeout=10)
         self.was_active = r.returncode == 0
         if self.was_active:
-            _run_quiet(["systemctl", "stop", "supergfxd.service"], timeout=30)
+            r = _run_quiet(["systemctl", "stop", "supergfxd.service"], timeout=30)
+            if r.returncode != 0:
+                raise OpError("supergfxd konnte nicht angehalten werden: " + r.stderr.strip())
         return self
 
     def __exit__(self, *exc):
@@ -784,14 +786,17 @@ def _gpu_eco(a):
             raise OpError("NVIDIA-Treiber ließ sich nicht entladen: " + (r.stderr.strip() or "in Benutzung"))
     # 3) dGPU abschalten
     _write(dg, 1)
+    if _read(dg) != "1":
+        raise OpError("Eco wurde von der Firmware nicht bestätigt")
     _supergfx_set_mode("Integrated")
     return "Eco" + (" – beendet: " + ", ".join(sorted(closed)) if closed else "")
 
 
 def op_gpu_standard(a):
     with _SupergfxPaused():
-        _supergfx_set_mode("Hybrid")    # vorab, nicht erst am Ende (sonst bleibt bei Fehler „Integrated“)
-        return _gpu_standard(a)
+        result = _gpu_standard(a)
+        _supergfx_set_mode("Hybrid")
+        return result
 
 
 def _gpu_standard(a):
@@ -802,6 +807,8 @@ def _gpu_standard(a):
     if os.path.exists(dg) and _read(dg) == "1":
         _write(dg, 0)
         time.sleep(1.0)
+        if _read(dg) != "0":
+            raise OpError("Standard wurde von der Firmware nicht bestätigt")
     _write("/sys/bus/pci/rescan", 1)
     time.sleep(1.0)
     if not _blacklisted_nvidia():
@@ -810,6 +817,10 @@ def _gpu_standard(a):
         if not os.path.exists("/sys/module/nvidia"):
             raise OpError("NVIDIA-Treiber ließ sich nicht laden: " + (r.stderr.strip() or "?"))
         _run_quiet(["systemctl", "start", "--no-block", "nvidia-powerd.service"])
+    if not any(_read(os.path.join(d, "vendor")) == "0x10de" and
+               (_read(os.path.join(d, "class")) or "").startswith("0x03")
+               for d in glob.glob("/sys/bus/pci/devices/*")):
+        raise OpError("NVIDIA-GPU nach Wiedereinschalten nicht am PCI-Bus erkannt")
     return "Standard"
 
 
