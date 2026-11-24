@@ -104,10 +104,11 @@ green "Programme zeichnen über die Intel-Grafik (NVIDIA bleibt frei für Eco)"
 # Programme öffnen beim Start sonst über EGL/Vulkan auch die NVIDIA-Karte (Browser,
 # Terminal, …) und blockieren damit Eco. Der Generator setzt das beim Anmelden nur im
 # Hybrid-Betrieb; „Mit dedizierter Grafikkarte starten“ nutzt weiterhin NVIDIA.
-# Rückgängig: rm ~/.config/systemd/user-environment-generators/90-g-helper-linux (dann ab-/anmelden)
-rm -f "$HOME/.config/environment.d/90-g-helper-linux.conf"      # Vorgänger (nur GSK_RENDERER=gl)
-install -D -m 0755 "$SRC/data/90-g-helper-linux-env" \
+rm -f "$HOME/.config/environment.d/90-g-helper-linux.conf" \
     "$HOME/.config/systemd/user-environment-generators/90-g-helper-linux"
+sudo install -D -m 0755 "$SRC/data/90-g-helper-linux-env" \
+    /etc/systemd/user-environment-generators/90-g-helper-linux
+systemctl --user daemon-reload || warn "Grafikumgebung wird bei der nächsten Anmeldung geladen."
 
 green "Desktop-Eintrag und Icon"
 sudo install -m 0644 "$SRC/data/g-helper-linux.desktop" /usr/share/applications/

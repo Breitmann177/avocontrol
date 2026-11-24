@@ -135,6 +135,14 @@ Die mitgelieferten Leise-Kurven erfüllen das.
   wäre „Ultimativ“ (MUX) ein schwarzes internes Display. Deshalb sind Standard, Ultimativ und
   Optimiert dann ausgegraut, und Eco schaltet direkt per `asus-armoury dgpu_disable=1`. Sobald der
   Treiber geladen ist, werden die Buttons automatisch freigegeben.
+* **Eco mit geöffneten Apps:** Im Hybrid-MUX setzt der systemd-Umgebungsgenerator bei der
+  Anmeldung Intel/Mesa für normale App-Starts. Bereits laufende Apps übernehmen die
+  Einstellungen erst beim nächsten Start. Falls Chromium die NVIDIA-Renderdatei dennoch
+  offen hält, lässt sich für Wayland das Intel-Gerät explizit wählen. Auf dem getesteten
+  Zephyrus G16 lautet der Startbefehl
+  `chromium-browser --ozone-platform=wayland --render-node-override=/dev/dri/by-path/pci-0000:00:02.0-render`.
+  Der PCI-Pfad kann je nach Laptop abweichen. Apps, die die RTX aktiv verwenden, blockieren
+  Eco weiterhin, bis sie ihre GPU-Geräte freigeben.
 * **Overlay (OSD):** Ohne Layer-Shell gibt es unter GNOME keine echten Overlays.
   Stattdessen kommen Desktop-Benachrichtigungen.
 * **Dimmen/Farbtemperatur:** GNOME-Nachtlicht überschreibt die Gamma-Rampe. Die App

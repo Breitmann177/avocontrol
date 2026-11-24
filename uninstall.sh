@@ -9,9 +9,11 @@ sudo rm -f /usr/local/bin/g-helper-linux \
     /usr/share/polkit-1/actions/io.github.ghelper-linux.policy \
     /etc/polkit-1/rules.d/49-g-helper-linux.rules \
     /etc/udev/rules.d/90-g-helper-linux.rules \
+    /etc/systemd/user-environment-generators/90-g-helper-linux \
     /usr/share/applications/g-helper-linux.desktop \
     /usr/share/icons/hicolor/scalable/apps/g-helper-linux.svg
 sudo udevadm control --reload-rules
 rm -f "$HOME/.config/autostart/g-helper-linux.desktop" "$HOME/.config/environment.d/90-g-helper-linux.conf" \
     "$HOME/.config/systemd/user-environment-generators/90-g-helper-linux"
+systemctl --user daemon-reload || true
 echo "G-Helper Linux entfernt."
