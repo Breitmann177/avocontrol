@@ -688,9 +688,12 @@ def _supergfx_set_mode(mode):
             conf = json.load(f)
     except (OSError, ValueError):
         return
-    if conf.get("mode") == mode:
+    # Ohne hotplug_type „Asus“ schaltet supergfxd beim Neustart die dGPU trotz „Integrated“
+    # wieder ein (siehe ghelper-supergfx-sync).
+    if conf.get("mode") == mode and conf.get("hotplug_type") == "Asus":
         return
     conf["mode"] = mode
+    conf["hotplug_type"] = "Asus"
     with open(SUPERGFX_CONF + ".tmp", "w") as f:
         json.dump(conf, f, indent=2)
     os.replace(SUPERGFX_CONF + ".tmp", SUPERGFX_CONF)
@@ -713,6 +716,9 @@ class _SupergfxPaused:
 
     def __exit__(self, *exc):
         if self.was_active:
+            # supergfxd.service erlaubt nur 2 Starts in 200 s (StartLimitBurst) – mehrere
+            # GPU-Wechsel kurz hintereinander ließen ihn sonst mit „start-limit-hit“ liegen.
+            _run_quiet(["systemctl", "reset-failed", "supergfxd.service"], timeout=10)
             _run_quiet(["systemctl", "start", "--no-block", "supergfxd.service"], timeout=30)
         return False
 

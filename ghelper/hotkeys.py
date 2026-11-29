@@ -8,7 +8,7 @@ Codes, die in der Tastenbelegung konfiguriert sind (oder im Lernmodus).
 import select
 import threading
 
-from gi.repository import GLib
+from . import hardware as hw
 
 try:
     import evdev
@@ -77,11 +77,11 @@ class Hotkeys:
                         continue
                     if self.learn_cb and not is_kbd:
                         cb, self.learn_cb = self.learn_cb, None
-                        GLib.idle_add(cb, name)
+                        hw.idle_once(cb, name)
                         continue
                     binding = self.get_bindings().get(name)
                     if not binding or binding.get("action", "none") == "none":
                         continue
                     if is_kbd and name != "KEY_F23":
                         continue
-                    GLib.idle_add(self.on_key, name)
+                    hw.idle_once(self.on_key, name)

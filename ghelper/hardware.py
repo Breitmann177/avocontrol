@@ -60,6 +60,16 @@ def run(cmd, timeout=15):
         return False, f"{cmd[0]}: Zeitüberschreitung"
 
 
+def idle_once(func, *args):
+    """func(*args) einmal im GTK-Thread ausführen. GLib.idle_add wiederholt einen Callback,
+    solange er etwas Wahres zurückgibt – z. B. das bool von _report() oder ein Tupel aus einer
+    lambda. Das hielt die Hauptschleife dauerhaft auf 100 % CPU."""
+    def call():
+        func(*args)
+        return False
+    GLib.idle_add(call)
+
+
 def run_async(func, callback=None, *args):
     """func(*args) in einem Thread ausführen, callback(result) im GTK-Thread."""
     def worker():
@@ -68,7 +78,7 @@ def run_async(func, callback=None, *args):
         except Exception as e:  # noqa: BLE001
             res = e
         if callback:
-            GLib.idle_add(callback, res)
+            idle_once(callback, res)
     threading.Thread(target=worker, daemon=True).start()
 
 
@@ -398,7 +408,7 @@ class RootHelper:
         """ops: Liste von dicts; callback(list[result]) im GTK-Thread."""
         if not ops:
             if callback:
-                GLib.idle_add(callback, [])
+                idle_once(callback, [])
             return
         self.q.put((ops, callback))
 
@@ -407,7 +417,7 @@ class RootHelper:
             ops, cb = self.q.get()
             res = self._run(ops)
             if cb:
-                GLib.idle_add(cb, res)
+                idle_once(cb, res)
 
     def _run(self, ops):
         if self.dry_run:

@@ -99,6 +99,12 @@ if [[ -f /etc/supergfxd.conf ]] && ! grep -q '"logout_timeout_s": 0' /etc/superg
     sudo python3 -c 'import json,sys; p="/etc/supergfxd.conf"; c=json.load(open(p)); c["logout_timeout_s"]=0; c["no_logind"]=False; json.dump(c,open(p,"w"),indent=2)'
     sudo systemctl restart supergfxd.service
 fi
+# hotplug_type=Asus + Modus passend zur Hardware (sonst schaltet supergfxd die dGPU nach Eco
+# bei jedem Neustart wieder ein). Das Sync-Skript läuft als ExecStartPre des Neustarts.
+if [[ -f /etc/supergfxd.conf ]] && ! grep -q '"hotplug_type": "Asus"' /etc/supergfxd.conf; then
+    sudo systemctl daemon-reload
+    sudo systemctl restart supergfxd.service
+fi
 
 green "Programme zeichnen über die Intel-Grafik (NVIDIA bleibt frei für Eco)"
 # Programme öffnen beim Start sonst über EGL/Vulkan auch die NVIDIA-Karte (Browser,

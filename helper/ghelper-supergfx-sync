@@ -11,6 +11,11 @@ Läuft als ExecStartPre von supergfxd.service (systemd-Drop-in, als root).
                                                      fahren hängt minutenlang) → „Hybrid“
 
 Andere Modi (Ultimativ/AsusMuxDgpu, Vfio, …) bleiben unberührt.
+
+Außerdem „hotplug_type“ = „Asus“: Mit jedem anderen Wert schaltet supergfxd 5.x beim Start
+die dGPU wieder ein, sobald dgpu_disable=1 ist – unabhängig vom Modus („dgpu_disable is
+true on boot with HotPlug type not set to Asus, will attempt to re-enable dgpu“). Dann
+überlebt Eco weder den Neustart von supergfxd nach dem Wechsel noch einen Reboot.
 """
 import json
 import os
@@ -40,15 +45,21 @@ def main():
             conf = json.load(f)
     except (OSError, ValueError):
         return 0
+    changed = []
     mode = conf.get("mode")
     want = {("1", "Hybrid"): "Integrated", ("0", "Integrated"): "Hybrid"}.get((dg, mode))
-    if not want:
+    if want:
+        conf["mode"] = want
+        changed.append(f"Modus {mode} → {want} (dgpu_disable={dg})")
+    if conf.get("hotplug_type") != "Asus":
+        changed.append(f"hotplug_type {conf.get('hotplug_type')} → Asus")
+        conf["hotplug_type"] = "Asus"
+    if not changed:
         return 0
-    conf["mode"] = want
     with open(CONF + ".tmp", "w") as f:
         json.dump(conf, f, indent=2)
     os.replace(CONF + ".tmp", CONF)
-    print(f"supergfxd-Modus an Hardware angeglichen: {mode} → {want} (dgpu_disable={dg})")
+    print("supergfxd an Hardware angeglichen: " + ", ".join(changed))
     return 0
 
 

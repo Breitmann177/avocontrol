@@ -150,6 +150,8 @@ class MainPanel(Gtk.Box):
         if pending and not busy_target:
             from .controller import GPU_LABELS
             txt += f" → {GPU_LABELS.get(pending, pending)} (nach Abmelden)"
+        if self.cfg["eco_after_reboot"] and not busy_target:
+            txt += " → Eco (nach Neustart)"
         self.gpu_title.set_label(f"GPU Modus: {txt}")
 
     # =========================================================== panelScreen

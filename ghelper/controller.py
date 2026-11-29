@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
@@ -44,7 +45,7 @@ class Controller:
         self.osd = lambda title, body="": None
         self.ask_reboot = lambda msg: None
         self.ask_logout = lambda msg: None
-        self.ask_kill_apps = lambda names, cb: None
+        self.ask_eco_busy = lambda names, retry, schedule: None
         self._upower = None
 
     # ------------------------------------------------------------- Ereignisse
@@ -67,7 +68,7 @@ class Controller:
         self.telemetry, self.on_ac = t, t.on_ac
         self._capture_factory()
         self._watch_power()
-        self.refresh_gpu()
+        self.refresh_gpu(self._apply_eco_after_reboot if apply and not self.dry_run else None)
         if not apply:
             return
         if self.cfg["autostart"] and not self.autostart_enabled():
@@ -106,6 +107,35 @@ class Controller:
         if osd:
             self.osd("Leistungsmodus", self.mode_label())
 
+    def _sync_external_profile(self):
+        """tuned (Fedoras Energiemodus / tuned-adm) und asusd (Netzteilwechsel) setzen das
+        Energieprofil an G-Helper vorbei. Die Firmware setzt dabei die Lüfterkurven zurück, und
+        G-Helper zeigt einen anderen Modus an, als wirklich aktiv ist. Ein fremder Wechsel wird
+        deshalb übernommen: passender G-Helper-Modus samt Grenzen, EPP und Lüfterkurven.
+        Die GPU wird dabei nie angefasst."""
+        prof = hw.platform_profile()
+        if self.dry_run or prof not in ("quiet", "balanced", "performance"):
+            return
+        now = time.monotonic()
+        modes = self.cfg["modes"]
+        if prof == modes[self.cfg["current_mode"]]["base"]:
+            self._ext_profile = None
+            return
+        if now - getattr(self, "_mode_applied_at", 0) < 5:
+            return                          # eigener Wechsel wird gerade geschrieben
+        if getattr(self, "_ext_profile", None) != prof:
+            self._ext_profile, self._ext_since = prof, now
+            return                          # erst reagieren, wenn der Wert 2 s stabil ist
+        if now - self._ext_since < 2:
+            return
+        self._ext_profile = None
+        order = [m for m in self.cfg["mode_order"] if m in modes] + list(modes)
+        mid = next((m for m in order if modes[m]["base"] == prof), None)
+        if mid:
+            self.set_mode(mid)
+        else:
+            self.apply_mode()
+
     def cycle_mode(self):
         order = self.cfg["mode_order"]
         cur = self.cfg["current_mode"]
@@ -141,7 +171,8 @@ class Controller:
         # Auf Kerneln ohne dieses Attribut wird der Wert nur gespeichert.
         if "ppt_apu_sppt" in arm:
             armoury("ppt_apu_sppt", m["cross"])
-        if "nv_dynamic_boost" in arm and self.gpu_hw != "eco":
+        # Nur bei sicher laufender dGPU – nicht bei Eco und nicht bei unbekanntem Zustand.
+        if "nv_dynamic_boost" in arm and self.gpu_hw in ("standard", "ultimate"):
             armoury("nv_dynamic_boost", m["dyn_boost"])
         if self.caps["rapl"]:
             ops.append({"op": "rapl", "pl1": m["pl1"], "pl2": m["pl2"]})
@@ -174,6 +205,7 @@ class Controller:
         if self.caps["boost"]:
             ops.append({"op": "cpu_boost", "enabled": m["cpu_boost"] != "Disabled"})
         ops += self._limit_ops(m) + self._fan_ops(m)
+        self._mode_applied_at = time.monotonic()
 
         def done(res):
             self._report(res, "Leistungsmodus")
@@ -283,6 +315,25 @@ class Controller:
     def gpu_allowed(self, ui_mode):
         return self.gpu_block_reason(ui_mode) is None
 
+    def _schedule_eco_after_reboot(self):
+        boot = hw.read("/proc/sys/kernel/random/boot_id")
+        if not boot:
+            self.toast("Eco konnte nicht für den Neustart vorgemerkt werden.")
+            return
+        self.cfg["eco_after_reboot"] = boot
+        self.emit("gpu", self.gpu_hw)
+        self.ask_reboot("Eco ist vorgemerkt. G-Helper versucht den Wechsel beim ersten Start nach dem Neustart erneut.")
+
+    def _apply_eco_after_reboot(self):
+        scheduled = self.cfg["eco_after_reboot"]
+        boot = hw.read("/proc/sys/kernel/random/boot_id")
+        if (not scheduled or not boot or scheduled == boot or self.cardwire
+                or not self.helper.installed or self.gpu_busy):
+            return
+        self.cfg["eco_after_reboot"] = ""
+        if self.gpu_hw != "eco":
+            self._switch_gpu_live("eco")
+
     def set_gpu(self, ui_mode, from_auto=False):
         why = self.gpu_block_reason(ui_mode)
         if why:
@@ -292,6 +343,8 @@ class Controller:
                 self.toast(why)
             self.emit("gpu", self.gpu_hw)
             return
+        if not from_auto and self.cfg["eco_after_reboot"]:
+            self.cfg["eco_after_reboot"] = ""
         if ui_mode == "optimized":
             self.cfg["gpu_pref"] = "optimized"
             target = self.cfg["optimized_ac_target"] if self.on_ac else "eco"
@@ -417,8 +470,6 @@ class Controller:
                 message = f"Eco nicht möglich – die dGPU wird noch benutzt von: {names}"
                 if from_auto:
                     print("[gpu]", message)
-                else:
-                    self.toast(message)
                 ok = False
             else:
                 ok = bool(res) and self._report(res, "GPU")
@@ -430,6 +481,8 @@ class Controller:
                 elif ok:
                     self.toast("GPU-Wechsel durch Hardwarestatus noch nicht bestätigt.")
                 self.emit("gpu", self.gpu_hw)
+                if msg.startswith("BUSY:") and not from_auto:
+                    self.ask_eco_busy(names, lambda: self.set_gpu("eco"), self._schedule_eco_after_reboot)
             self.refresh_gpu(check)
 
         op = {"op": "gpu_cardwire", "mode": target} if self.cardwire else {"op": "gpu_" + target}
@@ -680,6 +733,7 @@ class Controller:
         if getattr(self, "_kbd_restoring", 0) > 0:
             self._kbd_restoring -= 1
         self._track_kbd_brightness()
+        self._sync_external_profile()
         if self._ticks % 60 == 0 and self.cfg["slash"]["mode"] == "Ladezustand":
             self.apply_slash()
         self.telemetry = t = self.sensors.read()

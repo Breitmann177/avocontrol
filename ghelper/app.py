@@ -79,7 +79,7 @@ class GHelperApp(Adw.Application):
         ctl.osd = self.osd
         ctl.ask_reboot = self.ask_reboot
         ctl.ask_logout = self.ask_logout
-        ctl.ask_kill_apps = self.ask_kill_apps
+        ctl.ask_eco_busy = self.ask_eco_busy
 
         win = Adw.ApplicationWindow(application=self, resizable=False)
         win.add_css_class("ghelper")
@@ -186,16 +186,23 @@ class GHelperApp(Adw.Application):
         self.window.present()
         dlg.present(self.window)
 
-    def ask_kill_apps(self, names, on_confirm):
-        """Wie G-Helper „Alle Anwendungen auf der dGPU beim Wechsel in den Eco Modus beenden“."""
+    def ask_eco_busy(self, names, retry, schedule):
         dlg = Adw.AlertDialog(heading="Eco Modus",
-                              body="Die GPU wird gerade verwendet von:\n\n" + "\n".join(names) +
-                                   "\n\nDiese Programme beenden und auf Eco umschalten?")
+                              body=f"Diese Programme verwenden die RTX: {names}.\n\n"
+                                   "Speichere deine Arbeit und schließe die Programme, "
+                                   "oder merke Eco für den nächsten Neustart vor.")
         dlg.add_response("cancel", "Abbrechen")
-        dlg.add_response("kill", "Beenden und umschalten")
-        dlg.set_response_appearance("kill", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.add_response("retry", "Erneut versuchen")
+        dlg.add_response("schedule", "Nach Neustart")
         dlg.set_default_response("cancel")
-        dlg.connect("response", lambda d, r: on_confirm() if r == "kill" else None)
+        dlg.set_close_response("cancel")
+
+        def respond(_dialog, response):
+            if response == "retry":
+                retry()
+            elif response == "schedule":
+                schedule()
+        dlg.connect("response", respond)
         self.window.present()
         dlg.present(self.window)
 
