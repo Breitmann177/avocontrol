@@ -50,7 +50,7 @@ def main():
     want = {("1", "Hybrid"): "Integrated", ("0", "Integrated"): "Hybrid"}.get((dg, mode))
     if want:
         conf["mode"] = want
-        changed.append(f"Modus {mode} → {want} (dgpu_disable={dg})")
+        changed.append(f"mode {mode} → {want} (dgpu_disable={dg})")
     if conf.get("hotplug_type") != "Asus":
         changed.append(f"hotplug_type {conf.get('hotplug_type')} → Asus")
         conf["hotplug_type"] = "Asus"
@@ -59,7 +59,7 @@ def main():
     with open(CONF + ".tmp", "w") as f:
         json.dump(conf, f, indent=2)
     os.replace(CONF + ".tmp", CONF)
-    print("supergfxd an Hardware angeglichen: " + ", ".join(changed))
+    print("supergfxd aligned with the hardware: " + ", ".join(changed))
     return 0
 
 

@@ -1,0 +1,350 @@
+"""User interface language: German and English.
+
+Source strings in the code are German. ``_()`` returns them unchanged for German and
+looks up the English text in ``EN`` otherwise. Placeholders use ``str.format`` names
+(``{value}``) and must be identical in both languages (checked by tests/test_i18n.py).
+
+Language selection (config key ``language``):
+  "auto" – effective system locale (LC_ALL > LC_MESSAGES > LANG, LANGUAGE list);
+           de/de_DE/de_AT/de_CH/... -> German, everything else -> English.
+  "de" / "en" – explicit choice; survives restarts.
+No network access, no location lookup, no translation service.
+"""
+import os
+
+SUPPORTED = ("de", "en")
+CHOICES = ("auto", "de", "en")
+FALLBACK = "en"
+
+_lang = FALLBACK
+
+
+def _code(value):
+    """'de_AT.UTF-8' -> 'de'; 'C'/'POSIX'/'' -> ''."""
+    if not value:
+        return ""
+    base = value.split(".", 1)[0].split("@", 1)[0]
+    if base in ("C", "POSIX"):
+        return ""
+    return base.replace("-", "_").split("_", 1)[0].lower()
+
+
+def detect_system_language(env=None):
+    """Language of the effective system locale, English if unknown or unsupported."""
+    env = os.environ if env is None else env
+    locale_value = ""
+    for var in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        if env.get(var):
+            locale_value = env[var]
+            break
+    # GNU gettext ignores LANGUAGE when the locale is C/POSIX.
+    if _code(locale_value):
+        for item in (env.get("LANGUAGE") or "").split(":"):
+            code = _code(item)
+            if code in SUPPORTED:
+                return code
+    code = _code(locale_value)
+    return code if code in SUPPORTED else FALLBACK
+
+
+def resolve(preference, env=None):
+    """'auto' | 'de' | 'en' (anything else counts as 'auto') -> 'de' | 'en'."""
+    if preference in SUPPORTED:
+        return preference
+    return detect_system_language(env)
+
+
+def set_language(preference, env=None):
+    global _lang
+    _lang = resolve(preference, env)
+    return _lang
+
+
+def current():
+    return _lang
+
+
+def _(text):
+    if _lang == "de":
+        return text
+    return EN.get(text, text)
+
+
+def N_(text):
+    """Marks a German source string for the catalog; translated later where it is shown."""
+    return text
+
+
+def number(value, digits=1):
+    """Locale-style decimal number: 12,5 (German) / 12.5 (English)."""
+    s = f"{value:.{digits}f}"
+    return s.replace(".", ",") if _lang == "de" else s
+
+
+# Display names of the language choice: the language names stay in their own language
+# so that a user can always find their language again.
+def choice_labels():
+    return {"auto": _("Automatisch (Systemsprache)"), "de": "Deutsch", "en": "English"}
+
+
+EN = {
+    # --- app.py --------------------------------------------------------------
+    "Nur im System-Tray starten": "Start in the system tray only",
+    "Testmodus: nichts an die Hardware schreiben": "Test mode: do not write anything to the hardware",
+    "Mit geöffnetem Fenster „Lüfter und Leistung“ starten": "Start with the “Fans and Power” window open",
+    "Mit geöffnetem Extra-Fenster starten": "Start with the Extra window open",
+    "Fenster als PNG speichern und beenden (Debug)": "Save the windows as PNG and quit (debug)",
+    "DATEI": "FILE",
+    "G-Helper benötigt eine erreichbare grafische Sitzung.": "G-Helper needs a reachable graphical session.",
+    "Lüfter und Leistung - {cpu}": "Fans and Power - {cpu}",
+    "Neustart erforderlich": "Restart required",
+    "Später": "Later",
+    "Jetzt neu starten": "Restart now",
+    "Eco Modus": "Eco mode",
+    "Diese Programme verwenden die RTX: {names}.\n\nSpeichere deine Arbeit und schließe die Programme, "
+    "oder merke Eco für den nächsten Neustart vor.":
+        "These programs are using the RTX: {names}.\n\nSave your work and close the programs, "
+        "or schedule Eco for the next restart.",
+    "Abbrechen": "Cancel",
+    "Erneut versuchen": "Try again",
+    "Nach Neustart": "After restart",
+    "Abmelden erforderlich": "Log out required",
+    "Jetzt abmelden": "Log out now",
+    "G-Helper öffnen": "Open G-Helper",
+    "Eco": "Eco",
+    "Standard": "Standard",
+    "Optimiert": "Optimized",
+    "Beenden": "Quit",
+    " · CPU {temp}°C": " · CPU {temp}°C",
+    " · Akku {percent}%": " · Battery {percent}%",
+    "Mikrofon stummschalten": "Mute microphone",
+    "Befehl konnte nicht gestartet werden: {error}": "Command could not be started: {error}",
+    "Sprache geändert": "Language changed",
+    "G-Helper muss neu gestartet werden, damit die neue Sprache überall angezeigt wird.":
+        "G-Helper needs to restart to show the new language everywhere.",
+    "Jetzt neu starten (G-Helper)": "Restart G-Helper now",
+
+    # --- controller.py -------------------------------------------------------
+    "Nur iGPU": "iGPU only",
+    "iGPU + dGPU": "iGPU + dGPU",
+    "Nur dGPU": "dGPU only",
+    "Leise": "Silent",
+    "Ausbalanciert": "Balanced",
+    "Turbo": "Turbo",
+    "Benutzerdefiniert {n}": "Custom {n}",
+    "Helfer nicht installiert – bitte install.sh ausführen (Modus wird nicht automatisch gesetzt)":
+        "Helper is not installed – please run install.sh (the mode is not applied automatically)",
+    "Leistungsmodus": "Performance mode",
+    "Leistungsgrenzen": "Power limits",
+    "Lüfterkurve": "Fan curve",
+    "unbekannt": "unknown",
+    "RTX-Zugriff gesperrt · {state}": "RTX access blocked · {state}",
+    "Für Ultimativ zuerst zum Firmware-Backend wechseln.": "Switch to the firmware backend before using Ultimate.",
+    "Dieses Modell hat keinen MUX-Schalter.": "This model has no MUX switch.",
+    "Ultimativ ist deaktiviert – wird auf diesem System nicht genutzt.":
+        "Ultimate is disabled – it is not used on this system.",
+    "NVIDIA-Treiber ist per Kernel-Parameter (module_blacklist) gesperrt – nur Eco ist möglich.":
+        "The NVIDIA driver is blocked by a kernel parameter (module_blacklist) – only Eco is possible.",
+    "NVIDIA-Treiber ist nicht geladen.": "The NVIDIA driver is not loaded.",
+    "Eco konnte nicht für den Neustart vorgemerkt werden.": "Eco could not be scheduled for the restart.",
+    "Eco ist vorgemerkt. G-Helper versucht den Wechsel beim ersten Start nach dem Neustart erneut.":
+        "Eco is scheduled. G-Helper will retry the switch the first time it starts after the restart.",
+    "GPU-Umschaltung läuft bereits …": "A GPU switch is already in progress …",
+    "[dry-run] GPU → {target}": "[dry-run] GPU → {target}",
+    "GPU-Umschaltung auf „{target}“ hat nach {seconds} s nicht reagiert und wurde abgebrochen.":
+        "Switching the GPU to “{target}” did not respond within {seconds} s and was cancelled.",
+    "Ohne NVIDIA-Treiber ist nur Eco möglich (MUX muss auf Hybrid stehen).":
+        "Without the NVIDIA driver only Eco is possible (the MUX must be set to Hybrid).",
+    "GPU": "GPU",
+    "GPU: dgpu_disable wurde nicht übernommen – dGPU ist noch aktiv.":
+        "GPU: dgpu_disable was not applied – the dGPU is still active.",
+    "GPU-Umschaltung fehlgeschlagen: {error}": "GPU switch failed: {error}",
+    "GPU: {message}": "GPU: {message}",
+    "GPU Modus „{mode}“ ist vorgemerkt. Er wird beim Abmelden aktiv, weil der Desktop die NVIDIA-Karte "
+    "gerade benutzt.":
+        "GPU mode “{mode}” is scheduled. It becomes active when you log out, because the desktop is "
+        "currently using the NVIDIA card.",
+    "Für den GPU-Modus „{mode}“ ist ein Neustart erforderlich.": "The GPU mode “{mode}” requires a restart.",
+    "GPU Modus": "GPU mode",
+    "GPU-Wechsel durch Hardwarestatus noch nicht bestätigt.": "The GPU switch is not yet confirmed by the hardware state.",
+    "Bildschirm: {message}": "Display: {message}",
+    "Darstellung: {message}": "Color mode: {message}",
+    "Farbraum: {message}": "Color gamut: {message}",
+    "Slash Lighting": "Slash Lighting",
+    "Tastatur": "Keyboard",
+    "Dieser Kernel bietet keine FN-Lock-Schnittstelle – bitte Fn+Esc drücken":
+        "This kernel offers no FN-Lock interface – please press Fn+Esc",
+    "FN-Lock": "FN-Lock",
+    "an": "on",
+    "aus": "off",
+    "Ladebegrenzung": "Charge limit",
+    "Einmalig auf 100% aufladen": "Charge to 100% once",
+    "Akku: {message}": "Battery: {message}",
+    "Stromquelle": "Power source",
+    "Netzteil": "AC adapter",
+    "Akku": "Battery",
+    "Dienst {name}": "Service {name}",
+    "Boot-Sound": "Boot sound",
+    "Laptopbeleuchtung: {message}": "Laptop lighting: {message}",
+
+    # --- hardware.py / display.py --------------------------------------------
+    "{command} nicht gefunden": "{command} not found",
+    "{command}: Zeitüberschreitung": "{command}: timed out",
+    "{command}: {error}": "{command}: {error}",
+    "Helfer nicht installiert (install.sh)": "Helper is not installed (install.sh)",
+    "Autorisierung abgelehnt": "Authorization denied",
+    "Helfer nicht ausführbar": "Helper is not executable",
+    "unbekannter Fehler": "unknown error",
+    "internes Display (eDP) in kscreen-doctor nicht gefunden": "internal display (eDP) not found in kscreen-doctor",
+    "Kein unterstützter Wayland-Compositor (GNOME/KDE) erkannt": "No supported Wayland compositor (GNOME/KDE) detected",
+    "keine passenden Modi gefunden": "no matching modes found",
+    "{hz} Hz wird vom Panel nicht angeboten": "{hz} Hz is not offered by the panel",
+    "internes Display nicht gefunden": "internal display not found",
+    "Software-Dimmen benötigt GNOME (Mutter)": "Software dimming requires GNOME (Mutter)",
+    "CRTC des internen Displays nicht gefunden": "CRTC of the internal display not found",
+    "colormgr nicht installiert": "colormgr is not installed",
+    "colord kennt das interne Display nicht": "colord does not know the internal display",
+    "{gamut}: nativer Panel-Farbraum": "{gamut}: native panel color gamut",
+    "Profil konnte nicht in colord importiert werden": "The profile could not be imported into colord",
+    "python3-evdev nicht installiert": "python3-evdev is not installed",
+    "Hotkey-Gerät nicht lesbar (Gruppe 'input' oder udev-Regel fehlt)":
+        "Hotkey device is not readable (group 'input' or udev rule missing)",
+
+    # --- ui_main.py ----------------------------------------------------------
+    "dGPU zum Stromsparen abschalten": "Turn off the dGPU to save power",
+    "dGPU aktivieren": "Enable the dGPU",
+    "Ultimativ": "Ultimate",
+    "Verbindet den Bildschirm mit der dGPU für maximale Leistung.":
+        "Connects the display to the dGPU for maximum performance.",
+    "Eco-Modus im Batteriebetrieb. Standard, wenn eingesteckt.": "Eco on battery. Standard when plugged in.",
+    "Statisch": "Static",
+    "Atmend": "Breathe",
+    "Farbzyklus": "Color cycle",
+    "Stroboskop": "Strobe",
+    "Lüfter + Leistung": "Fans + Power",
+    "Leistungsmodus: {mode}": "Performance mode: {mode}",
+    "\n\nGesperrt: {reason}": "\n\nBlocked: {reason}",
+    "Wechseln …": "Switching …",
+    " → {mode} (nach Abmelden)": " → {mode} (after logout)",
+    " → Eco (nach Neustart)": " → Eco (after restart)",
+    "GPU Modus: {state}": "GPU mode: {state}",
+    "Bildschirm": "Display",
+    "Auto": "Auto",
+    "Bildschirm: {hz}Hz": "Display: {hz}Hz",
+    "Flackerfreies Dimmen / Darstellungsmodus": "Flicker-free dimming / Color mode",
+    "Normal": "Default",
+    "Lebendig": "Vivid",
+    "Manuell": "Manual",
+    "Augenschonend": "Eye care",
+    "Kalt": "Cold",
+    "Neutral": "Neutral",
+    "Warm": "Warm",
+    "Gamut: {gamut}": "Gamut: {gamut}",
+    "Aus": "Off",
+    "Dunkel": "Dim",
+    "Mittel": "Medium",
+    "Hell": "Bright",
+    "Ladezustand": "Battery level",
+    "Audio-Visualisierung": "Audio visualizer",
+    "Dunkel (aus)": "Dark (off)",
+    "Slash": "Slash",
+    "Slash-Gerät (0B05:19B6) nicht gefunden": "Slash device (0B05:19B6) not found",
+    "Start- und Herunterfahranimation": "Boot and shutdown animation",
+    "Standby-Animation": "Sleep animation",
+    "Warnung bei niedrigem Akkustand": "Low battery warning",
+    "Im Batteriebetrieb abschalten": "Turn off on battery",
+    "Deckel": "Lid",
+    "Intervall": "Interval",
+    "Laptoptastatur": "Laptop keyboard",
+    "Overlay": "Overlay",
+    "Fn+F Funktionen ohne Fn Taste nutzen": "Use Fn+F functions without the Fn key",
+    "Farbe": "Color",
+    "Diese Tastatur hat keine RGB-Beleuchtung": "This keyboard has no RGB lighting",
+    "Extra": "Extra",
+    "Ladebegrenzung: {percent}%": "Charge limit: {percent}%",
+    "Beim Start ausführen": "Run at startup",
+    "Version: {version}": "Version: {version}",
+    "Spenden": "Donate",
+    "Aktualisierungen": "Updates",
+    "Aktualisierungen …": "Updates …",
+    "Schließen": "Close",
+    "Aktualisierungen: {error}": "Updates: {error}",
+    "Neue Updates:": "New updates:",
+    "Keine Updates": "No updates",
+    "  Lüfter: {rpm}RPM": "  Fan: {rpm}RPM",
+    "Mid Lüfter: {rpm}RPM": "Mid fan: {rpm}RPM",
+    "Lädt": "Charging",
+    "Entlädt": "Discharging",
+    "{state}: {watts}W": "{state}: {watts}W",
+    "Akkustand: {percent}%": "Battery: {percent}%",
+
+    # --- ui_fans.py ----------------------------------------------------------
+    "CPU Lüfterprofil, RPM/°C": "CPU fan profile, RPM/°C",
+    "GPU Lüfterprofil, RPM/°C": "GPU fan profile, RPM/°C",
+    "Mittleres Lüfterprofil, RPM/°C": "Mid fan profile, RPM/°C",
+    "Windows Power Mode": "Windows Power Mode",
+    "Linux: Energy Performance Preference (EPP) aller Kerne": "Linux: Energy Performance Preference (EPP) of all cores",
+    "CPU-Boost": "CPU boost",
+    "Disabled: Turbo aus (intel_pstate/no_turbo=1) – kühl und leise":
+        "Disabled: turbo off (intel_pstate/no_turbo=1) – cool and quiet",
+    "Leistungsbegrenzung": "Power limits",
+    "Vom aktuellen Kernel nicht bereitgestellt – Wert wird nur gespeichert":
+        "Not provided by the current kernel – the value is only saved",
+    "Leistungsgrenzen anwenden": "Apply power limits",
+    "BIOS Lüfterkurven": "BIOS fan curves",
+    "Eigenes Profil auf Basis des aktuellen anlegen": "Create a custom profile based on the current one",
+    "Einrasten": "Snap",
+    "Kernel stellt keine asus_custom_fan_curve bereit – Kurven werden nur gespeichert":
+        "The kernel provides no asus_custom_fan_curve – curves are only saved",
+    "Hysterese hoch": "Hysteresis up",
+    "Hysterese runter": "Hysteresis down",
+    "Die Lüftersteuerung des EC unterstützt unter Linux keine Hysterese – der Wert wird gespeichert, "
+    "aber nicht an die Firmware übergeben.":
+        "The EC fan control does not support hysteresis on Linux – the value is saved but not passed "
+        "to the firmware.",
+    "Niedrig": "Low",
+    "Hoch": "High",
+    "Werkseinstellungen": "Factory defaults",
+    "Lüfterkurve anwenden": "Apply fan curve",
+
+    # --- ui_extra.py ---------------------------------------------------------
+    "Lautstärke verringern": "Volume down",
+    "Lautstärke erhöhen": "Volume up",
+    "Stummschalten": "Mute",
+    "Druck": "Print screen",
+    "Wiedergabe / Pause": "Play / Pause",
+    "Aura umschalten": "Switch Aura",
+    "Bildschirm umschalten": "Switch display",
+    "Bildschirm sperren": "Lock screen",
+    "FN Sperre umschalten": "Toggle FN lock",
+    "G-Helper Fenster öffnen": "Open G-Helper window",
+    "Benutzerdefiniert": "Custom",
+    "Extra-Einstellungen": "Extra settings",
+    "Tastenbelegung": "Key bindings",
+    "Taste erkennen": "Detect key",
+    "Zurücksetzen": "Reset",
+    "Aktion": "Action",
+    "python3-evdev fehlt": "python3-evdev is missing",
+    "Jetzt die Taste drücken …": "Press the key now …",
+    "Erkannt: {key}": "Detected: {key}",
+    "Laptopbeleuchtung": "Laptop lighting",
+    "Aktiv": "Awake",
+    "Start": "Boot",
+    "Standby": "Sleep",
+    "Herunterfahren": "Shutdown",
+    "Helligkeit": "Brightness",
+    "Sonstiges": "Other",
+    "dGPU beim Akkubetrieb abschalten (Auto-Eco)": "Turn off the dGPU on battery (Auto-Eco)",
+    "Slash Lighting: Im Batteriebetrieb abschalten": "Slash Lighting: turn off on battery",
+    "Nicht ändern": "Do not change",
+    "Leistungsmodus am Netzteil": "Performance mode on AC",
+    "Leistungsmodus im Akkubetrieb": "Performance mode on battery",
+    "Sprache": "Language",
+    "Automatisch (Systemsprache)": "Automatic (system language)",
+    "ASUS Dienste laufen: {count}": "ASUS services running: {count}",
+    "Starten": "Start",
+    "Stoppen": "Stop",
+    "Standardbelegung": "Default",
+    "Beende Dienste": "Stopping services",
+    "Starte Dienste": "Starting services",
+}

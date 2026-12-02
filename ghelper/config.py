@@ -2,7 +2,10 @@
 import copy
 import json
 import os
+import re
 from pathlib import Path
+
+from .i18n import CHOICES as LANGUAGE_CHOICES
 
 APP_ID = "io.github.ghelper_linux"
 APP_NAME = "G-Helper"
@@ -91,6 +94,7 @@ def _default_modes():
 
 DEFAULTS = {
     "version": 1,
+    "language": "auto",             # auto (system language) | de | en
     "current_mode": "quiet" if TUNED_BOARD else "balanced",
     "mode_order": ["quiet", "balanced", "turbo"],
     "modes": _default_modes(),
@@ -152,7 +156,7 @@ class Config:
         except FileNotFoundError:
             self.save()
         except (OSError, json.JSONDecodeError) as e:
-            print(f"[config] konnte {CONFIG_FILE} nicht lesen: {e} – Standardwerte")
+            print(f"[config] could not read {CONFIG_FILE}: {e} – using defaults")
         # fehlende Standardmodi ergänzen
         for mid, m in DEFAULTS["modes"].items():
             self.data["modes"].setdefault(mid, copy.deepcopy(m))
@@ -165,6 +169,14 @@ class Config:
         sm = str(self.data.get("screen_mode", "max"))
         if sm.isdigit():
             self.data["screen_mode"] = "min" if int(sm) <= 60 else "max"
+        if self.data.get("language") not in LANGUAGE_CHOICES:
+            self.data["language"] = "auto"
+        # A broken keyboard colour (hand-edited file) must not stop the app from starting.
+        kbd = self.data.get("kbd")
+        if not isinstance(kbd, dict):
+            self.data["kbd"] = kbd = copy.deepcopy(DEFAULTS["kbd"])
+        if not isinstance(kbd.get("color"), str) or not re.fullmatch(r"#?[0-9a-fA-F]{6}", kbd["color"]):
+            kbd["color"] = DEFAULTS["kbd"]["color"]
 
     def save(self):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
@@ -206,6 +218,16 @@ class Config:
         if default:
             self.data["modes"][mid]["curves"] = copy.deepcopy(default["curves"])
         self.save()
+
+
+def stored_language():
+    """Language preference from config.json without creating the file (used before the UI exists)."""
+    try:
+        with open(CONFIG_FILE) as f:
+            value = json.load(f).get("language", "auto")
+    except (OSError, ValueError, AttributeError):
+        return "auto"
+    return value if value in LANGUAGE_CHOICES else "auto"
 
 
 def rpm_to_pwm(fan, rpm):

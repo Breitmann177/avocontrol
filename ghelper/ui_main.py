@@ -9,34 +9,43 @@ from gi.repository import Gdk, Gio, Gtk
 
 from . import hardware as hw
 from .config import VERSION
+from .controller import gpu_label
 from .display import GAMUTS, SPLENDID, TEMPS
+from .i18n import N_, _, number
 from .widgets import Debouncer, Dropdown, Scale, SmallButton, Tile, check, label, section_header
 
 WIDTH = 425
 
 # Settings.cs: buttonSilent.BorderColor = colorEco, Balanced = colorStandard, Turbo = colorTurbo
-MODE_TILES = [("quiet", "Leise", "silent", "eco"),
-              ("balanced", "Ausbalanciert", "balanced", "standard"),
-              ("turbo", "Turbo", "turbo", "turbo")]
+MODE_TILES = [("quiet", N_("Leise"), "silent", "eco"),
+              ("balanced", N_("Ausbalanciert"), "balanced", "standard"),
+              ("turbo", N_("Turbo"), "turbo", "turbo")]
 BASE_TO_TILE = {"quiet": "quiet", "balanced": "balanced", "performance": "turbo"}
 BASE_ACCENT = {"quiet": "eco", "balanced": "standard", "performance": "turbo"}
 
 # buttonEco = colorEco, Standard = colorStandard, Ultimate = colorTurbo, Optimized = colorEco
-GPU_TILES = [("eco", "Eco", "eco", "eco", "dGPU zum Stromsparen abschalten"),
-             ("standard", "Standard", "standard", "standard", "dGPU aktivieren"),
-             ("ultimate", "Ultimativ", "ultimate", "turbo",
-              "Verbindet den Bildschirm mit der dGPU für maximale Leistung."),
-             ("optimized", "Optimiert", "optimized", "eco",
-              "Eco-Modus im Batteriebetrieb. Standard, wenn eingesteckt.")]
+GPU_TILES = [("eco", N_("Eco"), "eco", "eco", N_("dGPU zum Stromsparen abschalten")),
+             ("standard", N_("Standard"), "standard", "standard", N_("dGPU aktivieren")),
+             ("ultimate", N_("Ultimativ"), "ultimate", "turbo",
+              N_("Verbindet den Bildschirm mit der dGPU für maximale Leistung.")),
+             ("optimized", N_("Optimiert"), "optimized", "eco",
+              N_("Eco-Modus im Batteriebetrieb. Standard, wenn eingesteckt."))]
 
 GPU_TIPS = {g[0]: g[4] for g in GPU_TILES}
 
-AURA_LABELS = ["Statisch", "Atmend", "Farbzyklus", "Stroboskop"]
+AURA_LABELS = [N_("Statisch"), N_("Atmend"), N_("Farbzyklus"), N_("Stroboskop")]
 SLASH_BRIGHT = list(hw.SLASH_BRIGHTNESS)
+# Slash animation names are ASUS product names; only these entries get a translated label.
+SLASH_LABELS = {"Ladezustand": N_("Ladezustand"), "Audio Visualisierung": N_("Audio-Visualisierung"),
+                "Dark": N_("Dunkel (aus)")}
+# Stored values stay the G-Helper identifiers; only the display is translated.
+SPLENDID_LABELS = {"Default": N_("Normal"), "Vivid": N_("Lebendig"), "Manual": N_("Manuell"),
+                   "Eyecare": N_("Augenschonend")}
+TEMP_LABELS = {"Cold": N_("Kalt"), "Neutral": N_("Neutral"), "Warm": N_("Warm")}
 
 
 def de(x, digits=1):
-    return f"{x:.{digits}f}".replace(".", ",")
+    return number(x, digits)
 
 
 def panel():
@@ -82,19 +91,19 @@ class MainPanel(Gtk.Box):
     # ======================================================= panelPerformance
     def _build_performance(self):
         p = panel()
-        row, self.mode_title, right = section_header("perf", "Leistungsmodus")
+        row, self.mode_title, right = section_header("perf", _("Leistungsmodus"))
         self.cpu_info = label("", "gh-section-right")
         right.append(self.cpu_info)
         p.append(row)
         tiles = grid(4)
         self.mode_tiles = {}
         for mid, text, ic, acc in MODE_TILES:
-            t = Tile(text, ic, acc)
+            t = Tile(_(text), ic, acc)
             t.connect("clicked", lambda _b, m=mid: self.ctl.set_mode(m))
             self.mode_tiles[mid] = t
             tiles.append(t)
         # buttonFans: BackColor ControlLight (= buttonSecond), Rahmenfarbe nach Basis-Modus
-        self.fans_tile = Tile("Lüfter + Leistung", "fans", "standard", secondary=True)
+        self.fans_tile = Tile(_("Lüfter + Leistung"), "fans", "standard", secondary=True)
         self.fans_tile.connect("clicked", lambda *_: self.toggle_fans())
         tiles.append(self.fans_tile)
         p.append(tiles)
@@ -108,20 +117,20 @@ class MainPanel(Gtk.Box):
             t.set_active(m == mid)
         self.fans_tile.set_accent(BASE_ACCENT.get(base, "standard"))
         self.fans_tile.set_active(custom)
-        self.mode_title.set_label(f"Leistungsmodus: {self.ctl.mode_label()}")
+        self.mode_title.set_label(_("Leistungsmodus: {mode}").format(mode=self.ctl.mode_label()))
 
     # ============================================================== panelGPU
     def _build_gpu(self):
         p = panel()
-        row, self.gpu_title, right = section_header("gpu", "GPU Modus")
+        row, self.gpu_title, right = section_header("gpu", _("GPU Modus"))
         self.gpu_info = label("", "gh-section-right")
         right.append(self.gpu_info)
         p.append(row)
         tiles = grid(4)
         self.gpu_tiles = {}
         for gid, text, ic, acc, tip in GPU_TILES:
-            t = Tile(text, ic, acc)
-            t.set_tooltip_text(tip)
+            t = Tile(_(text), ic, acc)
+            t.set_tooltip_text(_(tip))
             t.connect("clicked", lambda _b, g=gid: self.ctl.set_gpu(g))
             self.gpu_tiles[gid] = t
             tiles.append(t)
@@ -143,21 +152,20 @@ class MainPanel(Gtk.Box):
             # Sperren live prüfen: der NVIDIA-Treiber kann zur Laufzeit geladen/entladen werden
             why = self.ctl.gpu_block_reason(g)
             t.set_sensitive(why is None and not busy_target)
-            tip = GPU_TIPS[g]
-            t.set_tooltip_text(tip + ("\n\nGesperrt: " + why if why else ""))
-        txt = "Wechseln …" if busy_target else self.ctl.gpu_label()
+            tip = _(GPU_TIPS[g])
+            t.set_tooltip_text(tip + (_("\n\nGesperrt: {reason}").format(reason=why) if why else ""))
+        txt = _("Wechseln …") if busy_target else self.ctl.gpu_label()
         pending = self.ctl.gpu_pending
         if pending and not busy_target:
-            from .controller import GPU_LABELS
-            txt += f" → {GPU_LABELS.get(pending, pending)} (nach Abmelden)"
+            txt += _(" → {mode} (nach Abmelden)").format(mode=gpu_label(pending))
         if self.cfg["eco_after_reboot"] and not busy_target:
-            txt += " → Eco (nach Neustart)"
-        self.gpu_title.set_label(f"GPU Modus: {txt}")
+            txt += _(" → Eco (nach Neustart)")
+        self.gpu_title.set_label(_("GPU Modus: {state}").format(state=txt))
 
     # =========================================================== panelScreen
     def _build_screen(self):
         p = panel()
-        row, self.screen_title, right = section_header("screen", "Bildschirm")
+        row, self.screen_title, right = section_header("screen", _("Bildschirm"))
         self.mid_info = label("", "gh-section-right")
         right.append(self.mid_info)
         p.append(row)
@@ -166,7 +174,7 @@ class MainPanel(Gtk.Box):
         self.screen_tiles = {}
         # buttonScreenAuto / button60Hz / button120Hz: BorderColor = colorGray
         # Tasten zeigen die echten Raten des Panels (60/120, 60/144, 60/165, 60/240 …)
-        for key, text in (("auto", "Auto"), ("min", f"{lo}Hz"), ("max", f"{hi}Hz")):
+        for key, text in (("auto", _("Auto")), ("min", f"{lo}Hz"), ("max", f"{hi}Hz")):
             t = Tile(text, None, "gray", short=True)
             t.connect("clicked", lambda _b, k=key: self.ctl.set_screen(k))
             self.screen_tiles[key] = t
@@ -180,23 +188,24 @@ class MainPanel(Gtk.Box):
         mode = self.cfg["screen_mode"]
         for k, t in self.screen_tiles.items():
             t.set_active(k == mode)
-        self.screen_title.set_label(f"Bildschirm: {hz}Hz" if hz else "Bildschirm")
+        self.screen_title.set_label(_("Bildschirm: {hz}Hz").format(hz=hz) if hz else _("Bildschirm"))
 
     # ============================================================ panelGamma
     def _build_gamma(self):
         p = panel()
-        row, _t, right = section_header("gamma", "Flackerfreies Dimmen / Darstellungsmodus")
+        row, _t, right = section_header("gamma", _("Flackerfreies Dimmen / Darstellungsmodus"))
         self.dim_value = label(f"{self.cfg['dim']}%", "gh-section-right")
         right.append(self.dim_value)
         p.append(row)
         self.dim_scale = Scale(10, 100, 1, self.cfg["dim"], self._on_dim)
         p.append(self.dim_scale)
         drops = grid(3)
-        drops.append(Dropdown(SPLENDID, self.cfg["splendid"], lambda v: self.ctl.set_color(splendid=v)))
-        drops.append(Dropdown(TEMPS, self.cfg["color_temp"], lambda v: self.ctl.set_color(temp=v)))
-        gam = [f"Gamut: {g}" for g in GAMUTS]
-        drops.append(Dropdown(gam, f"Gamut: {self.cfg['gamut']}",
-                              lambda v: self.ctl.set_gamut(v.split(": ", 1)[1])))
+        drops.append(Dropdown(SPLENDID, self.cfg["splendid"], lambda v: self.ctl.set_color(splendid=v),
+                              display=lambda v: _(SPLENDID_LABELS.get(v, v))))
+        drops.append(Dropdown(TEMPS, self.cfg["color_temp"], lambda v: self.ctl.set_color(temp=v),
+                              display=lambda v: _(TEMP_LABELS.get(v, v))))
+        drops.append(Dropdown(GAMUTS, self.cfg["gamut"], self.ctl.set_gamut,
+                              display=lambda g: _("Gamut: {gamut}").format(gamut=g)))
         p.append(drops)
         self.append(p)
 
@@ -207,13 +216,14 @@ class MainPanel(Gtk.Box):
     # ===================================================== panelMatrix (Slash)
     def _build_slash(self):
         p = panel()
-        row, _t, _r = section_header("slash", "Slash Lighting")
+        row, _t, _r = section_header("slash", _("Slash Lighting"))
         p.append(row)
         box = grid(3)
         s = self.cfg["slash"]
-        box.append(Dropdown(SLASH_BRIGHT, s["brightness"], lambda v: self.ctl.set_slash(brightness=v)))
-        box.append(Dropdown(hw.SLASH_MODES, s["mode"], lambda v: self.ctl.set_slash(mode=v)))
-        btn = SmallButton("Slash", main=True)
+        box.append(Dropdown(SLASH_BRIGHT, s["brightness"], lambda v: self.ctl.set_slash(brightness=v), display=_))
+        box.append(Dropdown(hw.SLASH_MODES, s["mode"], lambda v: self.ctl.set_slash(mode=v),
+                            display=lambda m: _(SLASH_LABELS[m]) if m in SLASH_LABELS else m))
+        btn = SmallButton(_("Slash"), main=True)
         btn.connect("clicked", self._slash_popover)
         box.append(btn)
         p.append(box)
@@ -224,18 +234,18 @@ class MainPanel(Gtk.Box):
         v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_top=8, margin_bottom=8,
                     margin_start=10, margin_end=10)
         if not hw.slash_supported():
-            v.append(label("Slash-Gerät (0B05:19B6) nicht gefunden", "gh-dim-label"))
+            v.append(label(_("Slash-Gerät (0B05:19B6) nicht gefunden"), "gh-dim-label"))
         s = self.cfg["slash"]
         # Texte aus Strings.de.resx (Slash.cs)
-        opts = [("show_on_boot", "Start- und Herunterfahranimation"),
-                ("show_on_sleep", "Standby-Animation"),
-                ("battery_warning", "Warnung bei niedrigem Akkustand"),
-                ("off_on_battery", "Im Batteriebetrieb abschalten"),
-                ("off_on_lid", "Deckel")]
+        opts = [("show_on_boot", N_("Start- und Herunterfahranimation")),
+                ("show_on_sleep", N_("Standby-Animation")),
+                ("battery_warning", N_("Warnung bei niedrigem Akkustand")),
+                ("off_on_battery", N_("Im Batteriebetrieb abschalten")),
+                ("off_on_lid", N_("Deckel"))]
         for key, text in opts:
-            v.append(check(text, s.get(key, False), lambda a, k=key: self.ctl.set_slash(**{k: a})))
+            v.append(check(_(text), s.get(key, False), lambda a, k=key: self.ctl.set_slash(**{k: a})))
         row = Gtk.Box(spacing=6)
-        row.append(label("Intervall"))
+        row.append(label(_("Intervall")))
         sc = Scale(0, 5, 1, s.get("interval", 0), lambda x: self.ctl.set_slash(interval=x))
         sc.set_size_request(140, -1)
         row.append(sc)
@@ -248,31 +258,31 @@ class MainPanel(Gtk.Box):
     # ========================================================= panelKeyboard
     def _build_keyboard(self):
         p = panel()
-        row, _t, right = section_header("keyboard", "Laptoptastatur")
-        self.overlay_btn = SmallButton("Overlay", tiny=True)
+        row, _t, right = section_header("keyboard", _("Laptoptastatur"))
+        self.overlay_btn = SmallButton(_("Overlay"), tiny=True)
         self.overlay_btn.connect("clicked", self._toggle_overlay)
-        self.fnlock_btn = SmallButton("FN-Lock", tiny=True)
-        self.fnlock_btn.set_tooltip_text("Fn+F Funktionen ohne Fn Taste nutzen")
+        self.fnlock_btn = SmallButton(_("FN-Lock"), tiny=True)
+        self.fnlock_btn.set_tooltip_text(_("Fn+F Funktionen ohne Fn Taste nutzen"))
         self.fnlock_btn.connect("clicked", lambda *_: self.ctl.set_fn_lock(not self.cfg["fn_lock"]))
         right.append(self.overlay_btn)
         right.append(self.fnlock_btn)
         p.append(row)
         box = grid(3)
         k = self.cfg["kbd"]
-        aura_drop = Dropdown(AURA_LABELS, k["mode"], lambda v: self.ctl.set_kbd(mode=v))
+        aura_drop = Dropdown(AURA_LABELS, k["mode"], lambda v: self.ctl.set_kbd(mode=v), display=_)
         box.append(aura_drop)
-        color_btn = SmallButton("Farbe", main=True)
+        color_btn = SmallButton(_("Farbe"), main=True)
         if not self.ctl.caps["aura"]:     # Tastatur ohne RGB: nur Helligkeit (Fn-Tasten / Extra)
             for w in (aura_drop, color_btn):
                 w.set_sensitive(False)
-                w.set_tooltip_text("Diese Tastatur hat keine RGB-Beleuchtung")
+                w.set_tooltip_text(_("Diese Tastatur hat keine RGB-Beleuchtung"))
         self.swatch = Gtk.DrawingArea(content_width=12, content_height=12, valign=Gtk.Align.CENTER)
         self.swatch.add_css_class("gh-swatch")
         self.swatch.set_draw_func(self._draw_swatch)
         color_btn.box.append(self.swatch)       # Farbquadrat rechts vom Text wie im Original
         color_btn.connect("clicked", self._pick_color)
         box.append(color_btn)
-        extra = SmallButton("Extra", "settings", main=True)   # buttonKeyboard: icons8_settings_32
+        extra = SmallButton(_("Extra"), "settings", main=True)   # buttonKeyboard: icons8_settings_32
         extra.connect("clicked", lambda *_: self.open_extra())
         box.append(extra)
         p.append(box)
@@ -287,7 +297,7 @@ class MainPanel(Gtk.Box):
         cr.fill()
 
     def _pick_color(self, btn):
-        dlg = Gtk.ColorDialog(title="Farbe", with_alpha=False)
+        dlg = Gtk.ColorDialog(title=_("Farbe"), with_alpha=False)
         rgba = Gdk.RGBA()
         rgba.parse(self.cfg["kbd"]["color"])
 
@@ -314,7 +324,7 @@ class MainPanel(Gtk.Box):
     def _build_battery(self):
         p = panel()
         cur = self.ctl.telemetry.charge_limit or 100
-        row, self.battery_title, right = section_header("battery", f"Ladebegrenzung: {cur}%")
+        row, self.battery_title, right = section_header("battery", _("Ladebegrenzung: {percent}%").format(percent=cur))
         self.charge_info = label("", "gh-section-right")
         right.append(self.charge_info)
         p.append(row)
@@ -322,20 +332,20 @@ class MainPanel(Gtk.Box):
         self.charge_scale = Scale(40, 100, 5, max(40, cur), self._on_charge)
         box.append(self.charge_scale)
         self.full_btn = SmallButton("100%", tiny=True)
-        self.full_btn.set_tooltip_text("Einmalig auf 100% aufladen")
+        self.full_btn.set_tooltip_text(_("Einmalig auf 100% aufladen"))
         self.full_btn.connect("clicked", lambda *_: self.ctl.charge_full())
         box.append(self.full_btn)
         p.append(box)
         self.append(p)
 
     def _on_charge(self, v):
-        self.battery_title.set_label(f"Ladebegrenzung: {v}%")
+        self.battery_title.set_label(_("Ladebegrenzung: {percent}%").format(percent=v))
         self._charge_apply(v)
 
     # ========================================================== panelStartup
     def _build_startup(self):
         row = Gtk.Box(spacing=6, margin_start=10, margin_end=10, margin_top=2)
-        self.autostart_cb = check("Beim Start ausführen", self.ctl.autostart_enabled() or self.cfg["autostart"],
+        self.autostart_cb = check(_("Beim Start ausführen"), self.ctl.autostart_enabled() or self.cfg["autostart"],
                                   self.ctl.set_autostart)
         row.append(self.autostart_cb)
         row.append(Gtk.Box(hexpand=True))
@@ -345,7 +355,7 @@ class MainPanel(Gtk.Box):
 
     # ========================================================== panelVersion
     def _build_version(self):
-        ver = Gtk.Label(label=f"Version: {VERSION}", xalign=0, margin_start=10, margin_top=4)
+        ver = Gtk.Label(label=_("Version: {version}").format(version=VERSION), xalign=0, margin_start=10, margin_top=4)
         ver.add_css_class("gh-version")
         click = Gtk.GestureClick()
         click.connect("released", lambda *_: Gio.AppInfo.launch_default_for_uri(
@@ -358,12 +368,12 @@ class MainPanel(Gtk.Box):
     # =========================================================== panelFooter
     def _build_footer(self):
         bar = Gtk.Box(spacing=0, homogeneous=True, margin_start=8, margin_end=8, margin_top=4, margin_bottom=8)
-        donate = SmallButton("Spenden", "donate")
+        donate = SmallButton(_("Spenden"), "donate")
         donate.connect("clicked", lambda *_: Gio.AppInfo.launch_default_for_uri(
             "https://github.com/seerge/g-helper", None))
-        upd = SmallButton("Aktualisierungen", "updates")
+        upd = SmallButton(_("Aktualisierungen"), "updates")
         upd.connect("clicked", self._updates)
-        close = SmallButton("Schließen", "quit")
+        close = SmallButton(_("Schließen"), "quit")
         close.connect("clicked", lambda *_: self.hide_window())
         for b in (donate, upd, close):
             bar.append(b)
@@ -371,25 +381,25 @@ class MainPanel(Gtk.Box):
 
     def _updates(self, btn):
         btn.set_sensitive(False)
-        btn.text.set_label("Aktualisierungen …")
+        btn.text.set_label(_("Aktualisierungen …"))
 
         def work():
             return hw.versions(), hw.check_updates()
 
         def done(res):
             btn.set_sensitive(True)
-            btn.text.set_label("Aktualisierungen")
+            btn.text.set_label(_("Aktualisierungen"))
             if isinstance(res, Exception):
-                self.ctl.toast(f"Aktualisierungen: {res}")
+                self.ctl.toast(_("Aktualisierungen: {error}").format(error=res))
                 return
             ver, ups = res
             body = (f"G-Helper Linux {VERSION}\nasusctl {ver.get('asusctl', '–')}\n"
                     f"supergfxctl {ver.get('supergfxctl', '–')}\nKernel {ver.get('kernel')}\n\n")
-            body += ("Neue Updates:\n" + "\n".join(ups[:12])) if ups else "Keine Updates"
+            body += (_("Neue Updates:") + "\n" + "\n".join(ups[:12])) if ups else _("Keine Updates")
             if ups:
                 self.version_label.add_css_class("update")   # labelVersion.ForeColor = colorTurbo
                 body += "\n\nsudo dnf upgrade asusctl supergfxctl kernel"
-            Gtk.AlertDialog(message="Aktualisierungen", detail=body).show(self.get_root())
+            Gtk.AlertDialog(message=_("Aktualisierungen"), detail=body).show(self.get_root())
         hw.run_async(work, done)
 
     # ============================================================ Ereignisse
@@ -409,17 +419,17 @@ class MainPanel(Gtk.Box):
 
     def _telemetry(self, t):
         # Settings.cs: "CPU" + cpuTemp + "  " + "Lüfter: …"
-        fan = lambda v: f"  Lüfter: {v}RPM" if v is not None else ""
+        fan = lambda v: _("  Lüfter: {rpm}RPM").format(rpm=v) if v is not None else ""
         cpu_temp = f": {t.cpu_temp:.0f}°C" if t.cpu_temp is not None else ""
         self.cpu_info.set_label(f"CPU{cpu_temp}{fan(t.cpu_fan)}")
         gpu_temp = f": {t.gpu_temp:.0f}°C" if t.gpu_temp is not None else ""
         if self.gpu_tiles:
             self.gpu_info.set_label(f"GPU{gpu_temp}{fan(t.gpu_fan)}")
-        self.mid_info.set_label(f"Mid Lüfter: {t.mid_fan}RPM" if t.mid_fan is not None else "")
+        self.mid_info.set_label(_("Mid Lüfter: {rpm}RPM").format(rpm=t.mid_fan) if t.mid_fan is not None else "")
         if t.bat_watts is not None and t.bat_status in ("Charging", "Discharging"):
-            word = "Lädt" if t.bat_status == "Charging" else "Entlädt"
-            self.charge_info.set_label(f"{word}: {de(abs(t.bat_watts))}W")
+            word = _("Lädt") if t.bat_status == "Charging" else _("Entlädt")
+            self.charge_info.set_label(_("{state}: {watts}W").format(state=word, watts=de(abs(t.bat_watts))))
         else:
             self.charge_info.set_label("")
         if t.battery is not None:
-            self.bat_info.set_label(f"Akkustand: {de(t.battery)}%")
+            self.bat_info.set_label(_("Akkustand: {percent}%").format(percent=de(t.battery)))

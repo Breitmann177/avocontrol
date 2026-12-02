@@ -2,20 +2,32 @@
 import copy
 import json
 import os
+import re
 import time
 from pathlib import Path
 
 from gi.repository import Gio, GLib
 
 from . import hardware as hw
+from . import i18n
 from .config import DEFAULTS, FANS, pwm_to_rpm, rpm_to_pwm
 from .display import Display
+from .i18n import N_, _
 
 EPP_SCALE = ["power", "balance_power", "balance_performance", "performance"]
 POWER_MODE_EPP = {"Power Saver": 1, "Balanced": 2, "Performance": 3}
 BOOST_EPP_SHIFT = {"Disabled": 0, "Enabled": 0, "Aggressive": 1, "Efficient Enabled": -1, "Efficient Aggressive": 0}
 
-GPU_LABELS = {"eco": "Nur iGPU", "standard": "iGPU + dGPU", "ultimate": "Nur dGPU", None: "–"}
+GPU_LABELS = {"eco": N_("Nur iGPU"), "standard": N_("iGPU + dGPU"), "ultimate": N_("Nur dGPU"), None: "–"}
+# Names of the built-in modes as stored in config.json (stable identifiers, shown translated).
+BUILTIN_MODE_NAMES = (N_("Leise"), N_("Ausbalanciert"), N_("Turbo"))
+CUSTOM_MODE_NAME = re.compile(r"Benutzerdefiniert (\d+)")
+
+
+def gpu_label(mode):
+    return _(GPU_LABELS.get(mode, "–")) if mode in GPU_LABELS else str(mode)
+
+
 AUTOSTART = Path.home() / ".config/autostart/g-helper-linux.desktop"
 
 
@@ -27,8 +39,8 @@ class Controller:
         self.sensors = hw.Sensors()
         self.display = Display()
         self.caps = hw.capabilities()
-        print(f"[hw] {hw.model_title()} · CPU {self.caps['cpu_vendor'] or '?'} · Lüfter {self.caps['fans'] or '–'}"
-              f" · dGPU {'ja' if self.caps['dgpu'] else 'nein'} · RGB {'ja' if self.caps['aura'] else 'nein'}")
+        print(f"[hw] {hw.model_title()} · CPU {self.caps['cpu_vendor'] or '?'} · fans {self.caps['fans'] or '–'}"
+              f" · dGPU {'yes' if self.caps['dgpu'] else 'no'} · RGB {'yes' if self.caps['aura'] else 'no'}")
         self.listeners = []
         self.gpu_hw = None              # tatsächlicher GPU-Modus
         self.cardwire = os.environ.get("GHELPER_GPU_BACKEND") == "cardwire"
@@ -46,6 +58,7 @@ class Controller:
         self.ask_reboot = lambda msg: None
         self.ask_logout = lambda msg: None
         self.ask_eco_busy = lambda names, retry, schedule: None
+        self.ask_restart_app = lambda: None
         self._upower = None
 
     # ------------------------------------------------------------- Ereignisse
@@ -80,7 +93,7 @@ class Controller:
             if self.cfg["fn_lock"] and self.caps["fn_lock"]:
                 self.set_fn_lock(True, quiet=True)
         else:
-            self.toast("Helfer nicht installiert – bitte install.sh ausführen (Modus wird nicht automatisch gesetzt)")
+            self.toast(_("Helfer nicht installiert – bitte install.sh ausführen (Modus wird nicht automatisch gesetzt)"))
         self.apply_screen()
         c = self.cfg
         if c["dim"] != 100 or c["splendid"] != "Default" or c["color_temp"] != "Neutral":
@@ -91,12 +104,33 @@ class Controller:
             self.apply_slash()
 
     # ------------------------------------------------------------------ Modi
+    def mode_name(self, mid=None):
+        """Display name of a mode: built-in and numbered custom modes are translated,
+        names the user typed are shown unchanged."""
+        name = self.cfg.mode_by_id(mid or self.cfg["current_mode"])["name"]
+        if name in BUILTIN_MODE_NAMES:
+            return _(name)
+        m = CUSTOM_MODE_NAME.fullmatch(name)
+        if m:
+            return _("Benutzerdefiniert {n}").format(n=m.group(1))
+        return name
+
     def mode_label(self, mid=None):
         mid = mid or self.cfg["current_mode"]
         m = self.cfg.mode_by_id(mid)
         plus = "+" if (m["limits_enabled"] or m["curves_enabled"]) and mid != "turbo" else ""
         watt = f" {m['pl1']}W" if m["limits_enabled"] else ""
-        return f"{m['name']}{plus}{watt}"
+        return f"{self.mode_name(mid)}{plus}{watt}"
+
+    def set_language(self, choice):
+        """auto | de | en – saved immediately; texts change after restarting the app."""
+        if choice not in i18n.CHOICES or choice == self.cfg["language"]:
+            return False
+        before = i18n.resolve(self.cfg["language"])
+        self.cfg["language"] = choice
+        if i18n.resolve(choice) != before:
+            self.ask_restart_app()
+        return True
 
     def set_mode(self, mid, osd=True):
         if mid not in self.cfg["modes"]:
@@ -105,7 +139,7 @@ class Controller:
         self.apply_mode()
         self.emit("mode", mid)
         if osd:
-            self.osd("Leistungsmodus", self.mode_label())
+            self.osd(_("Leistungsmodus"), self.mode_label())
 
     def _sync_external_profile(self):
         """tuned (Fedoras Energiemodus / tuned-adm) und asusd (Netzteilwechsel) setzen das
@@ -208,7 +242,7 @@ class Controller:
         self._mode_applied_at = time.monotonic()
 
         def done(res):
-            self._report(res, "Leistungsmodus")
+            self._report(res, _("Leistungsmodus"))
             if not m["curves_enabled"]:
                 self._capture_factory()
             self.emit("applied", mid)
@@ -216,12 +250,12 @@ class Controller:
 
     def apply_limits(self):
         m = self.cfg.mode
-        self.helper.submit(self._limit_ops(m), lambda r: self._report(r, "Leistungsgrenzen"))
+        self.helper.submit(self._limit_ops(m), lambda r: self._report(r, _("Leistungsgrenzen")))
         self.emit("mode_label", self.cfg["current_mode"])
 
     def apply_fans(self):
         m = self.cfg.mode
-        self.helper.submit(self._fan_ops(m), lambda r: (self._report(r, "Lüfterkurve"), self._capture_factory()))
+        self.helper.submit(self._fan_ops(m), lambda r: (self._report(r, _("Lüfterkurve")), self._capture_factory()))
         self.emit("mode_label", self.cfg["current_mode"])
 
     @staticmethod
@@ -290,26 +324,25 @@ class Controller:
 
     def gpu_label(self):
         if self.cardwire and self.gpu_hw == "eco":
-            state = self.cardwire_power or "unbekannt"
-            return f"RTX-Zugriff gesperrt · {state}"
-        return GPU_LABELS.get(self.gpu_hw, "–")
+            state = self.cardwire_power or _("unbekannt")
+            return _("RTX-Zugriff gesperrt · {state}").format(state=state)
+        return gpu_label(self.gpu_hw)
 
     def gpu_block_reason(self, ui_mode):
         """→ None, wenn der Modus wählbar ist, sonst ein Hinweistext (wird live geprüft)."""
         if ui_mode == "ultimate":
             if self.cardwire:
-                return "Für Ultimativ zuerst zum Firmware-Backend wechseln."
+                return _("Für Ultimativ zuerst zum Firmware-Backend wechseln.")
             if not hw.armoury_attr("gpu_mux_mode"):
-                return "Dieses Modell hat keinen MUX-Schalter."
+                return _("Dieses Modell hat keinen MUX-Schalter.")
             if not self.cfg.data.get("ultimate_enabled", False):
-                return "Ultimativ ist deaktiviert – wird auf diesem System nicht genutzt."
+                return _("Ultimativ ist deaktiviert – wird auf diesem System nicht genutzt.")
         if ui_mode in ("eco", "optimized"):
             return None                  # Eco geht immer: sofort oder (falls der Desktop die Karte hält) beim Abmelden
         if hw.nvidia_blacklisted():
-            return ("NVIDIA-Treiber ist per Kernel-Parameter (module_blacklist) gesperrt – "
-                    "nur Eco ist möglich.")
+            return _("NVIDIA-Treiber ist per Kernel-Parameter (module_blacklist) gesperrt – nur Eco ist möglich.")
         if self.caps.get("nvidia") and not hw.nvidia_driver_loaded() and ui_mode != "standard":
-            return "NVIDIA-Treiber ist nicht geladen."
+            return _("NVIDIA-Treiber ist nicht geladen.")
         return None
 
     def gpu_allowed(self, ui_mode):
@@ -318,11 +351,11 @@ class Controller:
     def _schedule_eco_after_reboot(self):
         boot = hw.read("/proc/sys/kernel/random/boot_id")
         if not boot:
-            self.toast("Eco konnte nicht für den Neustart vorgemerkt werden.")
+            self.toast(_("Eco konnte nicht für den Neustart vorgemerkt werden."))
             return
         self.cfg["eco_after_reboot"] = boot
         self.emit("gpu", self.gpu_hw)
-        self.ask_reboot("Eco ist vorgemerkt. G-Helper versucht den Wechsel beim ersten Start nach dem Neustart erneut.")
+        self.ask_reboot(_("Eco ist vorgemerkt. G-Helper versucht den Wechsel beim ersten Start nach dem Neustart erneut."))
 
     def _apply_eco_after_reboot(self):
         scheduled = self.cfg["eco_after_reboot"]
@@ -338,7 +371,7 @@ class Controller:
         why = self.gpu_block_reason(ui_mode)
         if why:
             if from_auto:
-                print("[gpu] Auto-Umschaltung übersprungen:", why)
+                print("[gpu] automatic switch skipped:", why)
             else:
                 self.toast(why)
             self.emit("gpu", self.gpu_hw)
@@ -361,7 +394,7 @@ class Controller:
 
     def _switch_gpu(self, target, from_auto=False, force_supergfx=False):
         if self.gpu_busy:
-            self.toast("GPU-Umschaltung läuft bereits …")
+            self.toast(_("GPU-Umschaltung läuft bereits …"))
             return
         if self.cardwire and target in ("eco", "standard") and not self.dry_run:
             self._switch_gpu_live(target, from_auto)
@@ -376,7 +409,7 @@ class Controller:
                 self._standard_now()
             return
         if self.dry_run:
-            self.toast(f"[dry-run] GPU → {target}")
+            self.toast(_("[dry-run] GPU → {target}").format(target=target))
             return
         self.gpu_busy = True
         self.emit("gpu_busy", target)
@@ -397,8 +430,8 @@ class Controller:
             if self._gpu_token is token:
                 self._gpu_token = None
                 self.gpu_busy = False
-                self.toast(f"GPU-Umschaltung auf „{GPU_LABELS[target]}“ hat nach "
-                           f"{hw.GPU_SWITCH_TIMEOUT} s nicht reagiert und wurde abgebrochen.")
+                self.toast(_("GPU-Umschaltung auf „{target}“ hat nach {seconds} s nicht reagiert und wurde abgebrochen.")
+                           .format(target=gpu_label(target), seconds=hw.GPU_SWITCH_TIMEOUT))
                 self.refresh_gpu()
             return False
 
@@ -409,17 +442,17 @@ class Controller:
             mux = hw.armoury_attr("gpu_mux_mode")
             if target != "eco" or (mux and mux["current"] == 0):
                 finish()
-                self.toast("Ohne NVIDIA-Treiber ist nur Eco möglich (MUX muss auf Hybrid stehen).")
+                self.toast(_("Ohne NVIDIA-Treiber ist nur Eco möglich (MUX muss auf Hybrid stehen)."))
                 self.refresh_gpu()
                 return
 
             def done_eco(res):
                 if not finish():
                     return
-                if self._report(res, "GPU"):
+                if self._report(res, _("GPU")):
                     def check():
                         if self.gpu_hw != "eco":
-                            self.toast("GPU: dgpu_disable wurde nicht übernommen – dGPU ist noch aktiv.")
+                            self.toast(_("GPU: dgpu_disable wurde nicht übernommen – dGPU ist noch aktiv."))
                     self.refresh_gpu(check)
                 else:
                     self.refresh_gpu()
@@ -430,21 +463,21 @@ class Controller:
             if not finish():
                 return
             if isinstance(res, Exception):
-                self.toast(f"GPU-Umschaltung fehlgeschlagen: {res}")
+                self.toast(_("GPU-Umschaltung fehlgeschlagen: {error}").format(error=res))
             else:
                 ok, msg, reboot, logout = res
                 if not ok:
-                    self.toast(f"GPU: {msg}")
+                    self.toast(_("GPU: {message}").format(message=msg))
                 elif logout:
                     # supergfxd schaltet, sobald die Desktop-Sitzung die dGPU freigibt
                     self.gpu_pending = target
-                    self.ask_logout("GPU Modus „%s“ ist vorgemerkt. Er wird beim Abmelden "
-                                    "aktiv, weil der Desktop die NVIDIA-Karte gerade benutzt."
-                                    % GPU_LABELS[target])
+                    self.ask_logout(_("GPU Modus „{mode}“ ist vorgemerkt. Er wird beim Abmelden aktiv, weil der "
+                                      "Desktop die NVIDIA-Karte gerade benutzt.").format(mode=gpu_label(target)))
                 elif reboot or target == "ultimate" or self.gpu_hw == "ultimate":
-                    self.ask_reboot("Für den GPU-Modus „%s“ ist ein Neustart erforderlich." % GPU_LABELS[target])
+                    self.ask_reboot(_("Für den GPU-Modus „{mode}“ ist ein Neustart erforderlich.")
+                                    .format(mode=gpu_label(target)))
                 elif msg:
-                    self.osd("GPU Modus", GPU_LABELS[target])
+                    self.osd(_("GPU Modus"), gpu_label(target))
             self.refresh_gpu()
         hw.run_async(hw.set_gpu_mode, done, target)
 
@@ -467,19 +500,18 @@ class Controller:
                     names = ", ".join(json.loads(msg[5:]))
                 except ValueError:
                     names = msg[5:]
-                message = f"Eco nicht möglich – die dGPU wird noch benutzt von: {names}"
                 if from_auto:
-                    print("[gpu]", message)
+                    print("[gpu] Eco not possible – the dGPU is still used by:", names)
                 ok = False
             else:
-                ok = bool(res) and self._report(res, "GPU")
+                ok = bool(res) and self._report(res, _("GPU"))
 
             def check():
                 self.gpu_busy = False
                 if ok and self.gpu_hw == target:
-                    self.osd("GPU Modus", self.gpu_label())
+                    self.osd(_("GPU Modus"), self.gpu_label())
                 elif ok:
-                    self.toast("GPU-Wechsel durch Hardwarestatus noch nicht bestätigt.")
+                    self.toast(_("GPU-Wechsel durch Hardwarestatus noch nicht bestätigt."))
                 self.emit("gpu", self.gpu_hw)
                 if msg.startswith("BUSY:") and not from_auto:
                     self.ask_eco_busy(names, lambda: self.set_gpu("eco"), self._schedule_eco_after_reboot)
@@ -510,7 +542,7 @@ class Controller:
         if cur != hz:
             ok, msg = self.display.set_refresh(hz)
             if not ok:
-                self.toast(f"Bildschirm: {msg}")
+                self.toast(_("Bildschirm: {message}").format(message=msg))
         self.emit("screen", hz)
 
     def set_color(self, dim=None, splendid=None, temp=None, apply_only=False):
@@ -525,7 +557,7 @@ class Controller:
             c.save()
         ok, msg = self.display.set_color(c["dim"], c["splendid"], c["color_temp"])
         if not ok:
-            self.toast(f"Darstellung: {msg}")
+            self.toast(_("Darstellung: {message}").format(message=msg))
 
     def reassert_color(self):
         if self.display.gamma_drifted():
@@ -536,9 +568,9 @@ class Controller:
 
         def done(res):
             if isinstance(res, Exception):
-                self.toast(f"Farbraum: {res}")
+                self.toast(_("Farbraum: {message}").format(message=res))
             elif not res[0]:
-                self.toast(f"Farbraum: {res[1]}")
+                self.toast(_("Farbraum: {message}").format(message=res[1]))
         hw.run_async(self.display.set_gamut, done, gamut)
 
     # ----------------------------------------------------- Slash / Tastatur
@@ -554,7 +586,7 @@ class Controller:
         self._slash_woken = True
         op = hw.slash_op(brightness, mode, s, wake=wake, battery=self.telemetry.battery,
                          with_options=with_options or wake)
-        self.helper.submit([op], lambda r: self._report(r, "Slash Lighting"))
+        self.helper.submit([op], lambda r: self._report(r, _("Slash Lighting")))
 
     def set_slash(self, **kw):
         s = self.cfg["slash"]
@@ -572,14 +604,16 @@ class Controller:
         if not (self.caps["aura"] or self.caps["kbd_led"]):
             return                       # Modell ohne Tastaturbeleuchtung
         k = self.cfg["kbd"]
-        c = k.get("color", "#ffffff").lstrip("#")
+        c = str(k.get("color", "#ffffff")).lstrip("#")
+        if not re.fullmatch(r"[0-9a-fA-F]{6}", c):
+            c = "ffffff"
         op = {"op": "aura", "mode": self.AURA_MODE.get(k.get("mode"), 0),
               "r": int(c[0:2], 16), "g": int(c[2:4], 16), "b": int(c[4:6], 16), "speed": 0xEB}
         if with_brightness:
             op["brightness"] = self.KBD_LEVEL.get(k.get("brightness", "high"), 3)
             self._kbd_restoring = 4      # ~4 s Telemetrie-Ticks ignorieren
             self._kbd_seen = op["brightness"]
-        self.helper.submit([op], lambda r: self._report(r, "Tastatur"))
+        self.helper.submit([op], lambda r: self._report(r, _("Tastatur")))
 
     def set_kbd(self, mode=None, color=None, brightness=None):
         k = self.cfg["kbd"]
@@ -596,14 +630,14 @@ class Controller:
         self.cfg["fn_lock"] = enabled
         if not self.caps["fn_lock"]:
             if not quiet:
-                self.toast("Dieser Kernel bietet keine FN-Lock-Schnittstelle – bitte Fn+Esc drücken")
+                self.toast(_("Dieser Kernel bietet keine FN-Lock-Schnittstelle – bitte Fn+Esc drücken"))
             self.emit("fn_lock", enabled)
             return
         self.helper.submit([{"op": "fn_lock", "enabled": enabled}],
-                           lambda r: self._report(r, "FN-Lock"))
+                           lambda r: self._report(r, _("FN-Lock")))
         self.emit("fn_lock", enabled)
         if not quiet:
-            self.osd("FN-Lock", "an" if enabled else "aus")
+            self.osd(_("FN-Lock"), _("an") if enabled else _("aus"))
 
     # ----------------------------------------------------------------- Akku
     def set_charge_limit(self, value):
@@ -611,7 +645,7 @@ class Controller:
 
         def after_asusctl(res):
             self.helper.submit([{"op": "charge_limit", "value": value}],
-                               lambda r: self._report(r, "Ladebegrenzung"))
+                               lambda r: self._report(r, _("Ladebegrenzung")))
         if self.caps["asusctl"] and not self.dry_run:
             hw.run_async(hw.charge_limit_asusctl, after_asusctl, value)
         else:
@@ -620,7 +654,7 @@ class Controller:
     def charge_full(self):
         def done(res):
             ok, msg = (False, str(res)) if isinstance(res, Exception) else res
-            self.toast("Einmalig auf 100% aufladen" if ok else f"Akku: {msg}")
+            self.toast(_("Einmalig auf 100% aufladen") if ok else _("Akku: {message}").format(message=msg))
         hw.run_async(hw.charge_oneshot, done)
 
     def set_autostart(self, enabled):
@@ -646,7 +680,7 @@ class Controller:
                                  "PrepareForSleep", "/org/freedesktop/login1", None,
                                  Gio.DBusSignalFlags.NONE, self._on_sleep)
         except GLib.Error as e:
-            print(f"[sleep] logind nicht verfügbar: {e.message}")
+            print(f"[sleep] logind not available: {e.message}")
 
     def _on_sleep(self, conn, sender, path, iface, signal, params):
         going_to_sleep = params.unpack()[0]
@@ -672,7 +706,7 @@ class Controller:
                 self.on_ac = not ob.unpack()
             self._upower.connect("g-properties-changed", self._on_upower)
         except GLib.Error as e:
-            print(f"[power] UPower nicht verfügbar ({e.message}) – nutze sysfs-Abfrage")
+            print(f"[power] UPower not available ({e.message}) – polling sysfs")
             self._upower = None
 
     def _on_upower(self, proxy, changed, _inv):
@@ -705,7 +739,7 @@ class Controller:
         if auto["slash_off_battery"] and hw.slash_supported():
             self.apply_slash()
         self.emit("power", on_ac)
-        self.osd("Stromquelle", "Netzteil" if on_ac else "Akku")
+        self.osd(_("Stromquelle"), _("Netzteil") if on_ac else _("Akku"))
 
     # ------------------------------------------------------------- Telemetrie
     KBD_LED = "/sys/class/leds/asus::kbd_backlight/brightness"
@@ -749,7 +783,7 @@ class Controller:
     # ------------------------------------------------------------- Dienste
     def service(self, name, action, cb=None):
         def done(res):
-            self._report(res, f"Dienst {name}")
+            self._report(res, _("Dienst {name}").format(name=name))
             if cb:
                 cb()
         self.helper.submit([{"op": "service", "name": name, "action": action}], done)

@@ -18,6 +18,9 @@ from pathlib import Path
 
 from gi.repository import GLib
 
+from . import i18n
+from .i18n import _
+
 ARMOURY = Path("/sys/class/firmware-attributes/asus-armoury/attributes")
 NB_WMI = Path("/sys/devices/platform/asus-nb-wmi")
 HELPER_INSTALLED = Path("/usr/libexec/g-helper-linux/ghelper-helper")
@@ -55,9 +58,11 @@ def run(cmd, timeout=15):
         out = (r.stdout + ("\n" + r.stderr if r.stderr.strip() else "")).strip()
         return r.returncode == 0, out
     except FileNotFoundError:
-        return False, f"{cmd[0]} nicht gefunden"
+        return False, _("{command} nicht gefunden").format(command=cmd[0])
     except subprocess.TimeoutExpired:
-        return False, f"{cmd[0]}: Zeitüberschreitung"
+        return False, _("{command}: Zeitüberschreitung").format(command=cmd[0])
+    except OSError as e:                      # e.g. permission denied
+        return False, _("{command}: {error}").format(command=cmd[0], error=e.strerror or e)
 
 
 def idle_once(func, *args):
@@ -424,14 +429,17 @@ class RootHelper:
             print("[helper:dry-run]", json.dumps(ops, ensure_ascii=False))
             return [{"op": o.get("op"), "ok": True, "msg": "dry-run"} for o in ops]
         if not self.installed:
-            return [{"op": o.get("op"), "ok": False, "msg": "Helfer nicht installiert (install.sh)"} for o in ops]
+            return [{"op": o.get("op"), "ok": False, "msg": _("Helfer nicht installiert (install.sh)")} for o in ops]
         cmd = ["pkexec", str(self.path)]
+        # The helper translates its own messages; pkexec does not pass the locale on.
+        request = json.dumps({"ops": ops, "lang": i18n.current()})
+        slow = any(o.get("op") in {"gpu_eco", "gpu_standard"} for o in ops)
         try:
-            r = subprocess.run(cmd, input=json.dumps({"ops": ops}), capture_output=True, text=True, timeout=210 if any(o.get("op") in {"gpu_eco", "gpu_standard"} for o in ops) else 60)
+            r = subprocess.run(cmd, input=request, capture_output=True, text=True, timeout=210 if slow else 60)
         except (OSError, subprocess.TimeoutExpired) as e:
             return [{"op": o.get("op"), "ok": False, "msg": str(e)} for o in ops]
         if r.returncode in (126, 127):
-            msg = "Autorisierung abgelehnt" if r.returncode == 126 else "Helfer nicht ausführbar"
+            msg = _("Autorisierung abgelehnt") if r.returncode == 126 else _("Helfer nicht ausführbar")
             return [{"op": o.get("op"), "ok": False, "msg": msg} for o in ops]
         try:
             data = json.loads(r.stdout or "{}")
@@ -439,7 +447,7 @@ class RootHelper:
             data = {"error": (r.stderr or r.stdout).strip()}
         if "results" in data:
             return data["results"]
-        return [{"op": o.get("op"), "ok": False, "msg": data.get("error", "unbekannter Fehler")} for o in ops]
+        return [{"op": o.get("op"), "ok": False, "msg": data.get("error", _("unbekannter Fehler"))} for o in ops]
 
 
 # ---------------------------------------------------------------------------

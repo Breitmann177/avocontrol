@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# G-Helper Linux – Installer für Fedora (Wayland, GNOME/KDE)
-# Ausführen als normaler Nutzer:  ./install.sh   (fragt einmal nach sudo)
+# G-Helper Linux – installer for Fedora (Wayland, GNOME/KDE)
+# Run as a normal user:  ./install.sh   (asks for sudo once)
 set -euo pipefail
+
+# Messages follow the system language: German for de*, English otherwise.
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) GH_DE=1 ;; *) GH_DE=0 ;; esac
+t() { if [[ $GH_DE == 1 ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PREFIX=/opt/g-helper-linux
@@ -11,34 +15,38 @@ green() { printf '\e[1;32m==>\e[0m %s\n' "$*"; }
 warn()  { printf '\e[1;33m!! \e[0m %s\n' "$*"; }
 
 if [[ $EUID -eq 0 ]]; then
-    echo "Bitte als normaler Nutzer starten (nicht mit sudo) – das Skript fragt selbst nach sudo."
+    t "Bitte als normaler Nutzer starten (nicht mit sudo) – das Skript fragt selbst nach sudo." \
+      "Please run as a normal user (not with sudo) – the script asks for sudo itself."; echo
     exit 1
 fi
 if ! grep -qi fedora /etc/os-release; then
-    warn "Kein Fedora erkannt – das Skript ist für Fedora geschrieben, fahre trotzdem fort."
+    warn "$(t "Kein Fedora erkannt – das Skript ist für Fedora geschrieben, fahre trotzdem fort." \
+              "Fedora not detected – this script is written for Fedora, continuing anyway.")"
 fi
 VENDOR="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)"
 if [[ "$VENDOR" != *ASUS* ]]; then
-    warn "Kein ASUS-Gerät erkannt (Hersteller: ${VENDOR:-unbekannt})."
-    read -r -p "Trotzdem installieren? [j/N] " ans
+    warn "$(t "Kein ASUS-Gerät erkannt (Hersteller: ${VENDOR:-unbekannt})." \
+              "No ASUS device detected (vendor: ${VENDOR:-unknown}).")"
+    read -r -p "$(t "Trotzdem installieren? [j/N] " "Install anyway? [y/N] ")" ans
     [[ "$ans" =~ ^[jJyY]$ ]] || exit 1
 fi
 if ! id -nG "$USER" | grep -qw wheel; then
-    warn "Nutzer $USER ist nicht in der Gruppe 'wheel' – Hardware-Änderungen fragen dann nach dem Passwort."
+    warn "$(t "Nutzer $USER ist nicht in der Gruppe 'wheel' – Hardware-Änderungen fragen dann nach dem Passwort." \
+              "User $USER is not in the 'wheel' group – hardware changes will ask for the password.")"
 fi
 
-green "Abhängigkeiten installieren (dnf)"
+green "$(t "Abhängigkeiten installieren (dnf)" "Installing dependencies (dnf)")"
 PKGS=(python3 python3-gobject gtk4 libadwaita python3-evdev colord polkit
       gnome-shell-extension-appindicator wireplumber playerctl)
 sudo dnf install -y "${PKGS[@]}"
 
 if ! command -v asusctl >/dev/null || ! command -v supergfxctl >/dev/null; then
-    green "asusctl/supergfxctl fehlen – asus-linux COPR aktivieren"
+    green "$(t "asusctl/supergfxctl fehlen – asus-linux COPR aktivieren" "asusctl/supergfxctl missing – enabling the asus-linux COPR")"
     sudo dnf copr enable -y lukenukem/asus-linux
     sudo dnf install -y asusctl supergfxctl
 fi
 
-green "Programmdateien nach $PREFIX kopieren"
+green "$(t "Programmdateien nach $PREFIX kopieren" "Copying program files to $PREFIX")"
 sudo rm -rf "$PREFIX"
 sudo install -d -m 0755 "$PREFIX"
 sudo cp -r "$SRC/ghelper" "$PREFIX/"
@@ -46,7 +54,7 @@ sudo find "$PREFIX" -name '__pycache__' -prune -exec rm -rf {} +
 sudo chown -R root:root "$PREFIX"
 sudo chmod -R u=rwX,go=rX "$PREFIX"
 
-green "Root-Helfer nach $LIBEXEC installieren"
+green "$(t "Root-Helfer nach $LIBEXEC installieren" "Installing the root helper to $LIBEXEC")"
 sudo install -d -m 0755 "$LIBEXEC"
 sudo install -m 0755 -o root -g root "$SRC/helper/ghelper-helper" "$LIBEXEC/ghelper-helper"
 sudo install -m 0755 -o root -g root "$SRC/helper/ghelper-supergfx-sync" "$LIBEXEC/ghelper-supergfx-sync"
@@ -54,7 +62,7 @@ sudo install -m 0755 -o root -g root "$SRC/helper/ghelper-supergfx-sync" "$LIBEX
 sudo install -D -m 0644 "$SRC/data/supergfxd-g-helper-linux.conf" /etc/systemd/system/supergfxd.service.d/g-helper-linux.conf
 sudo systemctl daemon-reload
 
-green "Starter /usr/local/bin/g-helper-linux"
+green "$(t "Starter /usr/local/bin/g-helper-linux" "Launcher /usr/local/bin/g-helper-linux")"
 sudo tee /usr/local/bin/g-helper-linux >/dev/null <<EOF
 #!/bin/sh
 export PYTHONPATH="$PREFIX\${PYTHONPATH:+:\$PYTHONPATH}"
@@ -67,11 +75,11 @@ exec /usr/bin/python3 -m ghelper "\$@"
 EOF
 sudo chmod 0755 /usr/local/bin/g-helper-linux
 
-green "Polkit-Aktion und -Regel (kein Passwort für wheel)"
+green "$(t "Polkit-Aktion und -Regel (kein Passwort für wheel)" "Polkit action and rule (no password for wheel)")"
 sudo install -m 0644 "$SRC/data/io.github.ghelper-linux.policy" /usr/share/polkit-1/actions/
 sudo install -m 0644 "$SRC/data/49-g-helper-linux.rules" /etc/polkit-1/rules.d/
 
-green "udev-Regel für ROG-/M4-Taste"
+green "$(t "udev-Regel für ROG-/M4-Taste" "udev rule for the ROG/M4 key")"
 sudo install -m 0644 "$SRC/data/90-g-helper-linux.rules" /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=input || true
@@ -79,7 +87,7 @@ for c in /sys/class/drm/card[0-9]*; do              # nur die NVIDIA-Karte neu t
     [[ "$(cat "$c/device/vendor" 2>/dev/null)" == 0x10de && "$c" != *-* ]] && sudo udevadm trigger --action=change "$c" || true
 done
 
-green "systemd-Dienst für das Ladelimit"
+green "$(t "systemd-Dienst für das Ladelimit" "systemd service for the charge limit")"
 sudo install -m 0644 "$SRC/data/g-helper-linux-charge-limit.service" /etc/systemd/system/
 sudo install -d -m 0755 /etc/g-helper-linux
 if [[ ! -f /etc/g-helper-linux/charge_limit ]]; then
@@ -90,13 +98,14 @@ fi
 sudo systemctl daemon-reload
 sudo systemctl enable g-helper-linux-charge-limit.service
 
-green "asusd / supergfxd aktivieren"
-sudo systemctl enable --now asusd.service || warn "asusd konnte nicht gestartet werden"
-sudo systemctl enable --now supergfxd.service || warn "supergfxd konnte nicht gestartet werden"
+green "$(t "asusd / supergfxd aktivieren" "Enabling asusd / supergfxd")"
+sudo systemctl enable --now asusd.service || warn "$(t "asusd konnte nicht gestartet werden" "asusd could not be started")"
+sudo systemctl enable --now supergfxd.service || warn "$(t "supergfxd konnte nicht gestartet werden" "supergfxd could not be started")"
 # Eco bei geladenem NVIDIA-Treiber: supergfxd schaltet beim Abmelden um.
 # logout_timeout_s=0 → unbegrenzt warten (Standard 180 s verwirft den Wechsel sonst).
 if [[ -f /etc/supergfxd.conf ]] && ! grep -q '"logout_timeout_s": 0' /etc/supergfxd.conf; then
-    sudo python3 -c 'import json,sys; p="/etc/supergfxd.conf"; c=json.load(open(p)); c["logout_timeout_s"]=0; c["no_logind"]=False; json.dump(c,open(p,"w"),indent=2)'
+    # Write to a temporary file and rename, so an interrupted run never leaves a truncated config.
+    sudo python3 -I -c 'import json,os; p="/etc/supergfxd.conf"; c=json.load(open(p)); c["logout_timeout_s"]=0; c["no_logind"]=False; f=open(p+".tmp","w"); json.dump(c,f,indent=2); f.close(); os.replace(p+".tmp",p)'
     sudo systemctl restart supergfxd.service
 fi
 # hotplug_type=Asus + Modus passend zur Hardware (sonst schaltet supergfxd die dGPU nach Eco
@@ -106,7 +115,7 @@ if [[ -f /etc/supergfxd.conf ]] && ! grep -q '"hotplug_type": "Asus"' /etc/super
     sudo systemctl restart supergfxd.service
 fi
 
-green "Programme zeichnen über die Intel-Grafik (NVIDIA bleibt frei für Eco)"
+green "$(t "Programme zeichnen über die Intel-Grafik (NVIDIA bleibt frei für Eco)" "Applications render on Intel graphics (NVIDIA stays free for Eco)")"
 # Programme öffnen beim Start sonst über EGL/Vulkan auch die NVIDIA-Karte (Browser,
 # Terminal, …) und blockieren damit Eco. Der Generator setzt das beim Anmelden nur im
 # Hybrid-Betrieb; „Mit dedizierter Grafikkarte starten“ nutzt weiterhin NVIDIA.
@@ -114,23 +123,23 @@ rm -f "$HOME/.config/environment.d/90-g-helper-linux.conf" \
     "$HOME/.config/systemd/user-environment-generators/90-g-helper-linux"
 sudo install -D -m 0755 "$SRC/data/90-g-helper-linux-env" \
     /etc/systemd/user-environment-generators/90-g-helper-linux
-systemctl --user daemon-reload || warn "Grafikumgebung wird bei der nächsten Anmeldung geladen."
+systemctl --user daemon-reload || warn "$(t "Grafikumgebung wird bei der nächsten Anmeldung geladen." "The graphics environment is loaded at the next login.")"
 
-green "Desktop-Eintrag und Icon"
+green "$(t "Desktop-Eintrag und Icon" "Desktop entry and icon")"
 sudo install -m 0644 "$SRC/data/g-helper-linux.desktop" /usr/share/applications/
 sudo install -D -m 0644 "$SRC/data/g-helper-linux.svg" /usr/share/icons/hicolor/scalable/apps/g-helper-linux.svg
 sudo gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then
-    green "GNOME AppIndicator-Erweiterung für das Tray-Icon aktivieren"
+    green "$(t "GNOME AppIndicator-Erweiterung für das Tray-Icon aktivieren" "Enabling the GNOME AppIndicator extension for the tray icon")"
     gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com 2>/dev/null \
-        || warn "Erweiterung erst nach Ab-/Anmelden verfügbar – danach erneut: gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com"
+        || warn "$(t "Erweiterung erst nach Ab-/Anmelden verfügbar – danach erneut:" "Extension available only after logging out and in – then run again:") gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com"
 fi
 
 if systemctl is-active -q tuned-ppd || systemctl is-active -q power-profiles-daemon; then
-    warn "tuned-ppd / power-profiles-daemon ist aktiv und kann Leistungsmodus/EPP überschreiben."
-    warn "Bei Konflikten im Extra-Fenster unter 'Dienste' stoppen."
+    warn "$(t "tuned-ppd / power-profiles-daemon ist aktiv und kann Leistungsmodus/EPP überschreiben." "tuned-ppd / power-profiles-daemon is active and can override the performance mode/EPP.")"
+    warn "$(t "G-Helper übernimmt Profilwechsel von außen; bei Konflikten den Dienst stoppen." "G-Helper follows external profile changes; stop that service if it conflicts.")"
 fi
 
-green "Fertig. Start mit:  g-helper-linux   (oder über das App-Menü 'G-Helper')"
-warn "Einmal ab- und wieder anmelden, damit Tray-Icon und ROG-Taste funktionieren."
+green "$(t "Fertig. Start mit:  g-helper-linux   (oder über das App-Menü 'G-Helper')" "Done. Start with:  g-helper-linux   (or from the app menu 'G-Helper')")"
+warn "$(t "Einmal ab- und wieder anmelden, damit Tray-Icon und ROG-Taste funktionieren." "Log out and back in once so the tray icon and ROG key work.")"

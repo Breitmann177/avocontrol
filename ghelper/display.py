@@ -13,6 +13,7 @@ from gi.repository import Gio, GLib
 
 from . import icc
 from .hardware import run
+from .i18n import _
 
 MUTTER_BUS = "org.gnome.Mutter.DisplayConfig"
 MUTTER_PATH = "/org/gnome/Mutter/DisplayConfig"
@@ -49,7 +50,7 @@ class Display:
                     Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
                     MUTTER_BUS, MUTTER_PATH, MUTTER_BUS, None)
             except GLib.Error as e:
-                print(f"[display] Mutter nicht erreichbar: {e.message}")
+                print(f"[display] Mutter not reachable: {e.message}")
         self.internal = "eDP-1"
         self._gamma_wanted = None   # (r, g, b)-Rampen, die wir zuletzt gesetzt haben
 
@@ -132,10 +133,10 @@ class Display:
         if self.desktop == "kde" and shutil.which("kscreen-doctor"):
             kde = self._kde_internal()
             if not kde or not kde[1]:
-                return False, "internes Display (eDP) in kscreen-doctor nicht gefunden"
+                return False, _("internes Display (eDP) in kscreen-doctor nicht gefunden")
             name, res, _rates = kde
             return run(["kscreen-doctor", f"output.{name}.mode.{res}@{hz}"], timeout=10)
-        return False, "Kein unterstützter Wayland-Compositor (GNOME/KDE) erkannt"
+        return False, _("Kein unterstützter Wayland-Compositor (GNOME/KDE) erkannt")
 
     def _mutter_set_refresh(self, hz):
         try:
@@ -151,14 +152,14 @@ class Display:
                 vrr = cur[0].endswith("+vrr")
                 cands = [m for m in modes if (m[1], m[2]) == (cur[1], cur[2]) and m[0].endswith("+vrr") == vrr]
                 if not cands:
-                    return False, "keine passenden Modi gefunden"
+                    return False, _("keine passenden Modi gefunden")
                 best = min(cands, key=lambda m: abs(m[3] - hz))
                 if abs(best[3] - hz) > 2:
-                    return False, f"{hz} Hz wird vom Panel nicht angeboten"
+                    return False, _("{hz} Hz wird vom Panel nicht angeboten").format(hz=hz)
                 target_id = best[0]
                 current[spec[0]] = best[0]
         if target_id is None:
-            return False, "internes Display nicht gefunden"
+            return False, _("internes Display nicht gefunden")
         lms = []
         for x, y, scale, transform, primary, mons, _lprops in logical:
             lms.append((x, y, scale, transform, primary,
@@ -187,11 +188,11 @@ class Display:
     def set_color(self, dim_pct, splendid, temp):
         """Software-Dimmung + Farbtemperatur. → (ok, msg)"""
         if not self.proxy:
-            return False, "Software-Dimmen benötigt GNOME (Mutter)"
+            return False, _("Software-Dimmen benötigt GNOME (Mutter)")
         try:
             serial, crtc = self._crtc()
             if crtc is None:
-                return False, "CRTC des internen Displays nicht gefunden"
+                return False, _("CRTC des internen Displays nicht gefunden")
             r, g, b = self._call("GetCrtcGamma", GLib.Variant("(uu)", (serial, crtc))).unpack()
             size = len(r) or 256
             ramps = build_ramps(size, dim_pct, splendid, temp)
@@ -207,11 +208,13 @@ class Display:
             return False
         try:
             serial, crtc = self._crtc()
+            if crtc is None:                  # internal panel off/disconnected – nothing to compare
+                return False
             r, g, b = self._call("GetCrtcGamma", GLib.Variant("(uu)", (serial, crtc))).unpack()
             mid = len(r) * 3 // 4
             want = self._gamma_wanted
             return abs(r[mid] - want[0][mid]) > 300 or abs(b[mid] - want[2][mid]) > 300
-        except (GLib.Error, IndexError):
+        except (GLib.Error, IndexError, TypeError, ValueError):
             return False
 
     # -------------------------------------------------------- ICC / Farbraum
@@ -219,10 +222,10 @@ class Display:
         """sRGB → Panel-Profil mit nativen P3-Primärfarben (Farbmanagement klemmt auf sRGB).
         DCIP3/Display P3/Native → eigenes Profil entfernen (Panel zeigt nativen Farbraum)."""
         if not shutil.which("colormgr"):
-            return False, "colormgr nicht installiert"
+            return False, _("colormgr nicht installiert")
         dev = self._colord_device()
         if not dev:
-            return False, "colord kennt das interne Display nicht"
+            return False, _("colord kennt das interne Display nicht")
         icc_dir = Path.home() / ".local/share/icc"
         icc_dir.mkdir(parents=True, exist_ok=True)
         ours = icc_dir / "g-helper-panel-native.icc"
@@ -233,13 +236,13 @@ class Display:
             if "g-helper" in pinfo:
                 run(["colormgr", "device-remove-profile", dev, path], timeout=5)
         if gamut != "sRGB":
-            return True, f"{gamut}: nativer Panel-Farbraum"
+            return True, _("{gamut}: nativer Panel-Farbraum").format(gamut=gamut)
         ours.write_bytes(icc.display_profile("G-Helper Panel (DCI-P3 nativ)", icc.PRIMARIES["Display P3"]))
         ok, out = run(["colormgr", "import-profile", str(ours)], timeout=10)
         ok, out = run(["colormgr", "find-profile-by-filename", str(ours)], timeout=5)
         m = re.search(r"Object Path:\s+(\S+)", out)
         if not m:
-            return False, "Profil konnte nicht in colord importiert werden"
+            return False, _("Profil konnte nicht in colord importiert werden")
         prof = m.group(1)
         run(["colormgr", "device-add-profile", dev, prof], timeout=5)
         ok, out = run(["colormgr", "device-make-profile-default", dev, prof], timeout=5)

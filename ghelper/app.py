@@ -1,4 +1,5 @@
 """Adw.Application: Fenster, Tray, Hotkeys, Telemetrie-Takt."""
+import os
 import shlex
 import shutil
 import subprocess
@@ -13,7 +14,9 @@ gi.require_version("Graphene", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk  # noqa: E402
 
 from . import hardware as hw  # noqa: E402
-from .config import APP_ID, Config  # noqa: E402
+from . import i18n  # noqa: E402
+from .config import APP_ID, Config, stored_language  # noqa: E402
+from .i18n import _  # noqa: E402
 from .controller import Controller  # noqa: E402
 from .hotkeys import Hotkeys  # noqa: E402
 from .tray import Tray  # noqa: E402
@@ -27,16 +30,18 @@ HERE = Path(__file__).resolve().parent
 class GHelperApp(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        # Language before any text is created (also for --help).
+        i18n.set_language(stored_language())
         self.add_main_option("hidden", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-                             "Nur im System-Tray starten", None)
+                             _("Nur im System-Tray starten"), None)
         self.add_main_option("no-apply", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-                             "Testmodus: nichts an die Hardware schreiben", None)
+                             _("Testmodus: nichts an die Hardware schreiben"), None)
         self.add_main_option("fans", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-                             "Mit geöffnetem Fenster „Lüfter und Leistung“ starten", None)
+                             _("Mit geöffnetem Fenster „Lüfter und Leistung“ starten"), None)
         self.add_main_option("extra", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
-                             "Mit geöffnetem Extra-Fenster starten", None)
+                             _("Mit geöffnetem Extra-Fenster starten"), None)
         self.add_main_option("screenshot", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
-                             "Fenster als PNG speichern und beenden (Debug)", "DATEI")
+                             _("Fenster als PNG speichern und beenden (Debug)"), _("DATEI"))
         self.window = None
         self.ctl = None
         self.extra = None
@@ -48,7 +53,7 @@ class GHelperApp(Adw.Application):
         opts = cmdline.get_options_dict().end().unpack()
         if self.window is None:
             if Gdk.Display.get_default() is None:
-                print("G-Helper benötigt eine erreichbare grafische Sitzung.", file=sys.stderr)
+                print(_("G-Helper benötigt eine erreichbare grafische Sitzung."), file=sys.stderr)
                 return 1
             self._setup(dry_run=bool(opts.get("no-apply")) or bool(opts.get("screenshot")))
             if not opts.get("hidden") or opts.get("screenshot"):
@@ -74,12 +79,14 @@ class GHelperApp(Adw.Application):
         self.hold()  # läuft im Tray weiter, wenn das Fenster geschlossen wird
 
         self.cfg = Config()
+        i18n.set_language(self.cfg["language"])
         self.ctl = ctl = Controller(self.cfg, dry_run=dry_run)
         ctl.toast = self.toast
         ctl.osd = self.osd
         ctl.ask_reboot = self.ask_reboot
         ctl.ask_logout = self.ask_logout
         ctl.ask_eco_busy = self.ask_eco_busy
+        ctl.ask_restart_app = self.ask_restart_app
 
         win = Adw.ApplicationWindow(application=self, resizable=False)
         win.add_css_class("ghelper")
@@ -137,7 +144,7 @@ class GHelperApp(Adw.Application):
     def toggle_fans(self):
         """Wie G-Helper: Button „Lüfter + Leistung“ öffnet/schließt das Fenster „Lüfter und Leistung“."""
         if self.fans_window is None:
-            w = Adw.Window(title=f"Lüfter und Leistung - {hw.cpu_name()}", resizable=False)
+            w = Adw.Window(title=_("Lüfter und Leistung - {cpu}").format(cpu=hw.cpu_name()), resizable=False)
             w.add_css_class("ghelper")
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             box.add_css_class("gh-root")
@@ -173,27 +180,27 @@ class GHelperApp(Adw.Application):
         self.send_notification("osd", n)
 
     def ask_reboot(self, msg):
-        dlg = Adw.AlertDialog(heading="Neustart erforderlich", body=msg)
-        dlg.add_response("later", "Später")
-        dlg.add_response("reboot", "Jetzt neu starten")
+        dlg = Adw.AlertDialog(heading=_("Neustart erforderlich"), body=msg)
+        dlg.add_response("later", _("Später"))
+        dlg.add_response("reboot", _("Jetzt neu starten"))
         dlg.set_response_appearance("reboot", Adw.ResponseAppearance.DESTRUCTIVE)
         dlg.set_default_response("later")
 
         def resp(d, r):
             if r == "reboot":
-                subprocess.Popen(["systemctl", "reboot"])
+                self._spawn(["systemctl", "reboot"])
         dlg.connect("response", resp)
         self.window.present()
         dlg.present(self.window)
 
     def ask_eco_busy(self, names, retry, schedule):
-        dlg = Adw.AlertDialog(heading="Eco Modus",
-                              body=f"Diese Programme verwenden die RTX: {names}.\n\n"
-                                   "Speichere deine Arbeit und schließe die Programme, "
-                                   "oder merke Eco für den nächsten Neustart vor.")
-        dlg.add_response("cancel", "Abbrechen")
-        dlg.add_response("retry", "Erneut versuchen")
-        dlg.add_response("schedule", "Nach Neustart")
+        dlg = Adw.AlertDialog(heading=_("Eco Modus"),
+                              body=_("Diese Programme verwenden die RTX: {names}.\n\n"
+                                     "Speichere deine Arbeit und schließe die Programme, "
+                                     "oder merke Eco für den nächsten Neustart vor.").format(names=names))
+        dlg.add_response("cancel", _("Abbrechen"))
+        dlg.add_response("retry", _("Erneut versuchen"))
+        dlg.add_response("schedule", _("Nach Neustart"))
         dlg.set_default_response("cancel")
         dlg.set_close_response("cancel")
 
@@ -207,42 +214,79 @@ class GHelperApp(Adw.Application):
         dlg.present(self.window)
 
     def ask_logout(self, msg):
-        dlg = Adw.AlertDialog(heading="Abmelden erforderlich", body=msg)
-        dlg.add_response("later", "Später")
-        dlg.add_response("logout", "Jetzt abmelden")
+        dlg = Adw.AlertDialog(heading=_("Abmelden erforderlich"), body=msg)
+        dlg.add_response("later", _("Später"))
+        dlg.add_response("logout", _("Jetzt abmelden"))
         dlg.set_response_appearance("logout", Adw.ResponseAppearance.SUGGESTED)
         dlg.set_default_response("later")
 
         def resp(d, r):
             if r == "logout":
-                subprocess.Popen(["gnome-session-quit", "--logout", "--no-prompt"])
+                self._spawn(["gnome-session-quit", "--logout", "--no-prompt"])
         dlg.connect("response", resp)
         self.main.refresh_gpu()
         self.window.present()
         dlg.present(self.window)
+
+    def ask_restart_app(self):
+        """Language change: widgets are built once, so a restart shows the new texts everywhere."""
+        dlg = Adw.AlertDialog(heading=_("Sprache geändert"),
+                              body=_("G-Helper muss neu gestartet werden, damit die neue Sprache überall angezeigt wird."))
+        dlg.add_response("later", _("Später"))
+        dlg.add_response("restart", _("Jetzt neu starten (G-Helper)"))
+        dlg.set_response_appearance("restart", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("restart")
+        dlg.set_close_response("later")
+
+        def resp(_d, r):
+            if r == "restart":
+                self.restart_app()
+        dlg.connect("response", resp)
+        parent = self.extra if self.extra is not None else self.window
+        dlg.present(parent)
+
+    def restart_app(self):
+        """Replace the running process with a fresh instance (same interpreter and options)."""
+        self.cfg.save()
+        args = [sys.executable, "-m", "ghelper"]
+        if not self.window.get_visible():
+            args.append("--hidden")
+        try:
+            os.execv(sys.executable, args)
+        except OSError as e:
+            self.toast(_("Befehl konnte nicht gestartet werden: {error}").format(error=e))
+
+    def _spawn(self, cmd, **kw):
+        """Start an external program; a missing program must not break the GTK callback."""
+        try:
+            subprocess.Popen(cmd, **kw)
+            return True
+        except (OSError, ValueError) as e:
+            self.toast(_("Befehl konnte nicht gestartet werden: {error}").format(error=e))
+            return False
 
     # ------------------------------------------------------------------- Tray
     def _tray_items(self):
         if not self.ctl:
             return []
         cur = self.cfg["current_mode"]
-        items = [{"id": 1, "label": "G-Helper öffnen", "action": lambda: self.toggle_window(force_show=True)},
+        items = [{"id": 1, "label": _("G-Helper öffnen"), "action": lambda: self.toggle_window(force_show=True)},
                  {"id": 2, "type": "separator"}]
         nid = 10
         for mid in self.cfg["mode_order"]:
-            items.append({"id": nid, "label": self.cfg.mode_by_id(mid)["name"], "type": "radio",
+            items.append({"id": nid, "label": self.ctl.mode_name(mid), "type": "radio",
                           "checked": mid == cur, "action": lambda m=mid: self.ctl.set_mode(m)})
             nid += 1
         items.append({"id": 3, "type": "separator"})
         pref = self.cfg["gpu_pref"]
-        gpus = (("eco", "Eco"), ("standard", "Standard"), ("optimized", "Optimiert")) if self.ctl.caps["dgpu"] else ()
+        gpus = (("eco", _("Eco")), ("standard", _("Standard")), ("optimized", _("Optimiert"))) if self.ctl.caps["dgpu"] else ()
         for gid, text in gpus:
             checked = pref == "optimized" if gid == "optimized" else (self.ctl.gpu_hw == gid and pref != "optimized")
             items.append({"id": nid, "label": text, "type": "radio", "checked": checked,
                           "action": lambda g=gid: self.ctl.set_gpu(g)})
             nid += 1
         items += [{"id": 4, "type": "separator"},
-                  {"id": 5, "label": "Beenden", "action": self.quit}]
+                  {"id": 5, "label": _("Beenden"), "action": self.quit}]
         return items
 
     def _on_event(self, ev, data):
@@ -252,9 +296,9 @@ class GHelperApp(Adw.Application):
             t = data
             tip = f"{self.ctl.mode_label()} · GPU: {self.ctl.gpu_label()}"
             if t.cpu_temp is not None:
-                tip += f" · CPU {t.cpu_temp:.0f}°C"
+                tip += _(" · CPU {temp}°C").format(temp=f"{t.cpu_temp:.0f}")
             if t.battery is not None:
-                tip += f" · Akku {t.battery:.0f}%"
+                tip += _(" · Akku {percent}%").format(percent=f"{t.battery:.0f}")
             self.tray.set_tooltip(tip)
 
     # ---------------------------------------------------------------- Hotkeys
@@ -272,25 +316,32 @@ class GHelperApp(Adw.Application):
             cur = self.cfg["screen_mode"]
             self.ctl.set_screen(order[(order.index(cur) + 1) % 3] if cur in order else "auto")
         elif act == "mic_mute":
-            subprocess.Popen(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"])
-            self.osd("Mikrofon stummschalten", "")
+            if self._spawn(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]):
+                self.osd(_("Mikrofon stummschalten"), "")
         elif act == "mute":
-            subprocess.Popen(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
+            self._spawn(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
         elif act in ("volume_up", "volume_down"):
-            subprocess.Popen(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+" if act == "volume_up" else "5%-"])
+            self._spawn(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+" if act == "volume_up" else "5%-"])
         elif act == "screenshot":
             if shutil.which("gnome-screenshot"):
-                subprocess.Popen(["gnome-screenshot", "-i"])
+                self._spawn(["gnome-screenshot", "-i"])
         elif act == "aura":
-            subprocess.Popen(["asusctl", "aura", "effect", "--next-mode"])
+            self._spawn(["asusctl", "aura", "effect", "--next-mode"])
         elif act == "lock":
-            subprocess.Popen(["loginctl", "lock-session"])
+            self._spawn(["loginctl", "lock-session"])
         elif act == "fnlock":
             self.ctl.set_fn_lock(not self.cfg["fn_lock"])
         elif act == "play_pause" and shutil.which("playerctl"):
-            subprocess.Popen(["playerctl", "play-pause"])
+            self._spawn(["playerctl", "play-pause"])
         elif act == "command" and b.get("command"):
-            subprocess.Popen(shlex.split(b["command"]), start_new_session=True)
+            # The user's own command line, split without a shell (no shell injection).
+            try:
+                argv = shlex.split(b["command"])
+            except ValueError as e:
+                self.toast(_("Befehl konnte nicht gestartet werden: {error}").format(error=e))
+                return False
+            if argv:
+                self._spawn(argv, start_new_session=True)
         return False
 
     # ----------------------------------------------------------------- Debug
@@ -315,7 +366,7 @@ class GHelperApp(Adw.Application):
             rect = Graphene.Rect().init(0, 0, width, height)
             tex = w.get_renderer().render_texture(node, rect)
             tex.save_to_png(path)
-            print(f"Screenshot gespeichert: {path} ({width}x{height})")
+            print(f"Screenshot saved: {path} ({width}x{height})")
 
 
 def main():

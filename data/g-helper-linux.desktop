@@ -2,10 +2,13 @@
 Type=Application
 Name=G-Helper
 GenericName=ASUS Laptop Control
-Comment=Leistungsmodus, GPU, Lüfter, Bildschirm und Akku für ASUS ROG
+GenericName[de]=ASUS-Laptop-Steuerung
+Comment=Performance mode, GPU, fans, display and battery for ASUS ROG laptops
+Comment[de]=Leistungsmodus, GPU, Lüfter, Bildschirm und Akku für ASUS-ROG-Laptops
 Exec=g-helper-linux
 Icon=g-helper-linux
 Terminal=false
 Categories=System;Settings;HardwareSettings;
 Keywords=asus;rog;fan;gpu;battery;zephyrus;
+Keywords[de]=asus;rog;lüfter;gpu;akku;zephyrus;
 StartupNotify=false

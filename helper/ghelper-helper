@@ -57,6 +57,120 @@ class OpError(Exception):
     pass
 
 
+# ----------------------------------------------------------------------------
+# Messages: German source text, English translation. The GUI sends {"lang": "de"|"en"}
+# because pkexec does not pass the user's locale on. Unknown/missing -> English.
+# ----------------------------------------------------------------------------
+LANG = "en"
+EN = {
+    "{path}: {error}": "{path}: {error}",
+    "{what}: keine Zahl ({value})": "{what}: not a number ({value})",
+    "{what}: {value} außerhalb {lo}..{hi}": "{what}: {value} outside {lo}..{hi}",
+    "unbekanntes Profil {value}": "unknown profile {value}",
+    "ungültiger EPP-Wert {value}": "invalid EPP value {value}",
+    "EPP konnte auf keinem Kern gesetzt werden": "EPP could not be set on any core",
+    "{n} Kerne": "{n} cores",
+    ", {n} Fehler": ", {n} errors",
+    "keine Boost-Schnittstelle gefunden": "no boost interface found",
+    "Attribut {name} nicht erlaubt": "attribute {name} is not allowed",
+    "NVIDIA-Treiber ist geladen – dGPU kann nicht abgeschaltet werden":
+        "the NVIDIA driver is loaded – the dGPU cannot be turned off",
+    "dGPU kann nicht abgeschaltet werden, solange der MUX auf dGPU steht":
+        "the dGPU cannot be turned off while the MUX is set to the dGPU",
+    "{name}: vom Kernel nicht bereitgestellt": "{name}: not provided by the kernel",
+    "Intel RAPL nicht gefunden": "Intel RAPL not found",
+    "tcc_offset nicht verfügbar (Modul processor_thermal_device_pci)":
+        "tcc_offset not available (module processor_thermal_device_pci)",
+    "CPU Temperature Limit": "CPU Temperature Limit",
+    "unbekannter Lüfter {fan}": "unknown fan {fan}",
+    "asus_custom_fan_curve nicht vorhanden": "asus_custom_fan_curve is not available",
+    "Lüfter {fan} hat keine Kurven-Schnittstelle": "fan {fan} has no curve interface",
+    "Werkskurve": "factory curve",
+    "genau 8 Punkte erforderlich": "exactly 8 points are required",
+    "Punkt {n} Temperatur": "point {n} temperature",
+    "Punkt {n} PWM": "point {n} PWM",
+    "Temperaturen müssen streng steigen": "temperatures must strictly increase",
+    "Drehzahlen dürfen nicht fallen": "fan speeds must not decrease",
+    "Sicherheitsgrenze: bei {temp}°C mindestens 20% Lüfter": "safety limit: at least 20% fan speed at {temp}°C",
+    "aktiv": "active",
+    "Ladelimit": "charge limit",
+    "kein Akku mit charge_control_end_threshold": "no battery with charge_control_end_threshold",
+    "Kernel bietet keine FN-Lock-Schnittstelle (Fn+Esc nutzen)": "the kernel offers no FN-Lock interface (use Fn+Esc)",
+    "Dienst/Aktion nicht erlaubt": "service/action not allowed",
+    "Slash-Gerät (0B05:19B6, Report 0x5D) nicht gefunden": "Slash device (0B05:19B6, report 0x5D) not found",
+    "unbekannter Slash-Modus {mode}": "unknown Slash mode {mode}",
+    "Helligkeit": "brightness",
+    "Intervall": "interval",
+    "HID: {error}": "HID: {error}",
+    "{mode}, Helligkeit {brightness}": "{mode}, brightness {brightness}",
+    "Aura-Modus": "Aura mode",
+    "Aura-Modus {mode} nicht erlaubt": "Aura mode {mode} is not allowed",
+    "Geschwindigkeit": "speed",
+    "HID {path}: {error}": "HID {path}: {error}",
+    "Helligkeit {brightness} (keine RGB-Tastatur)": "brightness {brightness} (no RGB keyboard)",
+    "keine RGB-Tastatur": "no RGB keyboard",
+    "keine ASUS-Tastaturbeleuchtung gefunden": "no ASUS keyboard backlight found",
+    "Modus {mode}, #{color}": "mode {mode}, #{color}",
+    ", Helligkeit {brightness}": ", brightness {brightness}",
+    "{command}: {error}": "{command}: {error}",
+    "supergfxd konnte nicht angehalten werden: {error}": "supergfxd could not be stopped: {error}",
+    "GPU-Umschaltung läuft bereits": "a GPU switch is already in progress",
+    "Cardwire ist aktiv. Für Firmware-Umschaltung zuerst Cardwire beenden.":
+        "Cardwire is active. Stop Cardwire before switching through the firmware.",
+    "Dienstzustand von {name} konnte nicht geprüft werden": "the state of service {name} could not be checked",
+    "Cardwire-Modus muss Eco oder Standard sein": "the Cardwire mode must be Eco or Standard",
+    "Für Cardwire müssen supergfxd und switcheroo-control gestoppt sein":
+        "supergfxd and switcheroo-control must be stopped for Cardwire",
+    "Cardwire-Dienst oder Modus-Schnittstelle nicht erreichbar": "Cardwire service or mode interface not reachable",
+    "Cardwire: RTX-Zugriff bereits gesperrt": "Cardwire: RTX access already blocked",
+    "Cardwire-Eco benötigt bestätigten Hybrid-MUX und genau eine sichtbare NVIDIA-GPU":
+        "Cardwire Eco needs a confirmed hybrid MUX and exactly one visible NVIDIA GPU",
+    "Cardwire-Eco nicht möglich: NVIDIA ist die primäre Grafikkarte":
+        "Cardwire Eco not possible: NVIDIA is the primary graphics card",
+    "Cardwire-Eco nicht möglich: NVIDIA-Anschluss ist belegt oder unklar":
+        "Cardwire Eco not possible: an NVIDIA output is in use or its state is unclear",
+    "Modus nicht bestätigt": "mode not confirmed",
+    "Moduswechsel fehlgeschlagen": "mode switch failed",
+    "Cardwire: {error}; Hybrid konnte nicht wiederhergestellt werden": "Cardwire: {error}; Hybrid could not be restored",
+    "Cardwire: {error}": "Cardwire: {error}",
+    "Cardwire ist auf Hybrid, aber NVIDIA-Treiber oder UVM ist nicht verfügbar":
+        "Cardwire is set to Hybrid, but the NVIDIA driver or UVM is not available",
+    "Cardwire: RTX-Zugriff gesperrt": "Cardwire: RTX access blocked",
+    "Cardwire: Hybrid": "Cardwire: Hybrid",
+    "dgpu_disable wird vom Kernel nicht bereitgestellt": "dgpu_disable is not provided by the kernel",
+    "Eco benötigt einen bestätigten Hybrid-MUX": "Eco needs a confirmed hybrid MUX",
+    "bereits Eco": "already Eco",
+    "Eco nicht möglich: NVIDIA ist die primäre Grafikkarte": "Eco not possible: NVIDIA is the primary graphics card",
+    "Eco nicht möglich: NVIDIA-Anschluss ist belegt oder sein Status ist unklar":
+        "Eco not possible: an NVIDIA output is in use or its state is unclear",
+    "NVIDIA-Dienst konnte nicht angehalten werden: {service}": "NVIDIA service could not be stopped: {service}",
+    "in Benutzung": "in use",
+    "NVIDIA-Treiber ließ sich nicht entladen: {error}": "the NVIDIA driver could not be unloaded: {error}",
+    "Eco": "Eco",
+    "Eco unbestätigt: Firmware oder PCI-Zustand widerspricht": "Eco not confirmed: firmware or PCI state disagrees",
+    "Treiber konnte nicht wieder geladen werden: {module}": "driver could not be reloaded: {module}",
+    "Dienst konnte nicht wieder gestartet werden: {service}": "service could not be restarted: {service}",
+    "{error}; Wiederherstellung fehlgeschlagen: {rollback}": "{error}; restoring failed: {rollback}",
+    "NVIDIA-Treiber ist gesperrt": "the NVIDIA driver is blocked",
+    "Standard wurde von der Firmware nicht bestätigt": "Standard was not confirmed by the firmware",
+    "NVIDIA-GPU nach Wiedereinschalten nicht am PCI-Bus erkannt": "NVIDIA GPU not detected on the PCI bus after power-on",
+    "NVIDIA-Treiber konnte nicht geladen werden: {error}": "the NVIDIA driver could not be loaded: {error}",
+    "Standard": "Standard",
+    "NVIDIA-GPU oder UVM noch nicht betriebsbereit": "NVIDIA GPU or UVM not ready yet",
+    "muss als root laufen (pkexec)": "must run as root (pkexec)",
+    "ungültiges JSON: {error}": "invalid JSON: {error}",
+    "ops muss eine Liste (≤64) sein": "ops must be a list (≤64)",
+    "ungültiger Eintrag": "invalid entry",
+    "unbekannte Operation": "unknown operation",
+}
+
+
+def T(text, **kw):
+    """Translate a German message (English unless the GUI asked for German) and fill placeholders."""
+    s = text if LANG == "de" else EN.get(text, text)
+    return s.format(**kw) if kw else s
+
+
 def _read(path):
     try:
         with open(path) as f:
@@ -70,16 +184,16 @@ def _write(path, value):
         with open(path, "w") as f:
             f.write(str(value))
     except OSError as e:
-        raise OpError(f"{path}: {e.strerror or e}")
+        raise OpError(T("{path}: {error}", path=path, error=e.strerror or e))
 
 
 def _int(v, lo, hi, what):
     try:
         i = int(v)
-    except (TypeError, ValueError):
-        raise OpError(f"{what}: keine Zahl ({v!r})")
+    except (TypeError, ValueError, OverflowError):
+        raise OpError(T("{what}: keine Zahl ({value})", what=T(what), value=repr(v)[:40]))
     if not lo <= i <= hi:
-        raise OpError(f"{what}: {i} außerhalb {lo}..{hi}")
+        raise OpError(T("{what}: {value} außerhalb {lo}..{hi}", what=T(what), value=i, lo=lo, hi=hi))
     return i
 
 
@@ -137,7 +251,7 @@ def _tjmax():
 def op_platform_profile(a):
     value = a.get("value")
     if value not in PROFILES:
-        raise OpError(f"unbekanntes Profil {value!r}")
+        raise OpError(T("unbekanntes Profil {value}", value=repr(value)[:40]))
     asus, soc = _platform_profile_dirs()
     if asus:
         _write(os.path.join(asus, "profile"), value)
@@ -160,7 +274,7 @@ def op_platform_profile(a):
 def op_epp(a):
     value = a.get("value")
     if value not in EPP_VALUES:
-        raise OpError(f"ungültiger EPP-Wert {value!r}")
+        raise OpError(T("ungültiger EPP-Wert {value}", value=repr(value)[:40]))
     n, errors = 0, 0
     for p in glob.glob("/sys/devices/system/cpu/cpu[0-9]*/cpufreq/energy_performance_preference"):
         gov = os.path.join(os.path.dirname(p), "scaling_governor")
@@ -176,8 +290,8 @@ def op_epp(a):
         except OpError:
             errors += 1
     if n == 0:
-        raise OpError("EPP konnte auf keinem Kern gesetzt werden")
-    return f"{n} Kerne" + (f", {errors} Fehler" if errors else "")
+        raise OpError(T("EPP konnte auf keinem Kern gesetzt werden"))
+    return T("{n} Kerne", n=n) + (T(", {n} Fehler", n=errors) if errors else "")
 
 
 def op_cpu_boost(a):
@@ -190,21 +304,21 @@ def op_cpu_boost(a):
     if os.path.exists(p):
         _write(p, 1 if enabled else 0)
         return "cpufreq/boost"
-    raise OpError("keine Boost-Schnittstelle gefunden")
+    raise OpError(T("keine Boost-Schnittstelle gefunden"))
 
 
 def op_armoury(a):
     name = a.get("name")
     if name not in ARMOURY_WHITELIST:
-        raise OpError(f"Attribut {name!r} nicht erlaubt")
+        raise OpError(T("Attribut {name} nicht erlaubt", name=repr(name)[:40]))
     lo, hi = ARMOURY_WHITELIST[name]
     if name == "dgpu_disable" and str(a.get("value")) == "1":
         if os.path.exists("/sys/module/nvidia"):
             # Schreiben würde im Kernel hängen, solange Treiber/Compositor die dGPU halten
-            raise OpError("NVIDIA-Treiber ist geladen – dGPU kann nicht abgeschaltet werden")
+            raise OpError(T("NVIDIA-Treiber ist geladen – dGPU kann nicht abgeschaltet werden"))
         mux = _read(os.path.join(ARMOURY, "gpu_mux_mode", "current_value")) or _read(os.path.join(NB_WMI, "gpu_mux_mode"))
         if mux == "0":
-            raise OpError("dGPU kann nicht abgeschaltet werden, solange der MUX auf dGPU steht")
+            raise OpError(T("dGPU kann nicht abgeschaltet werden, solange der MUX auf dGPU steht"))
     d = os.path.join(ARMOURY, name)
     if os.path.isdir(d):
         kmin, kmax = _read(os.path.join(d, "min_value")), _read(os.path.join(d, "max_value"))
@@ -218,13 +332,13 @@ def op_armoury(a):
         value = _int(a.get("value"), lo, hi, name)
         _write(legacy, value)
         return value
-    raise OpError(f"{name}: vom Kernel nicht bereitgestellt")
+    raise OpError(T("{name}: vom Kernel nicht bereitgestellt", name=name))
 
 
 def op_rapl(a):
     d = _rapl()
     if not d:
-        raise OpError("Intel RAPL nicht gefunden")
+        raise OpError(T("Intel RAPL nicht gefunden"))
     done = []
     for key, idx in (("pl1", 0), ("pl2", 1)):
         if a.get(key) is None:
@@ -241,7 +355,7 @@ def op_rapl(a):
 def op_temp_limit(a):
     paths = glob.glob("/sys/bus/pci/devices/*/tcc_offset_degree_celsius")
     if not paths:
-        raise OpError("tcc_offset nicht verfügbar (Modul processor_thermal_device_pci)")
+        raise OpError(T("tcc_offset nicht verfügbar (Modul processor_thermal_device_pci)"))
     tjmax = _tjmax()
     limit = _int(a.get("value"), 60, tjmax, "CPU Temperature Limit")
     offset = max(0, min(63, tjmax - limit))
@@ -253,45 +367,47 @@ def op_temp_limit(a):
 def op_fan_curve(a):
     fan = a.get("fan")
     if fan not in FAN_INDEX:
-        raise OpError(f"unbekannter Lüfter {fan!r}")
+        raise OpError(T("unbekannter Lüfter {fan}", fan=repr(fan)[:40]))
     d = _hwmon("asus_custom_fan_curve")
     if not d:
-        raise OpError("asus_custom_fan_curve nicht vorhanden")
+        raise OpError(T("asus_custom_fan_curve nicht vorhanden"))
     i = FAN_INDEX[fan]
     if not os.path.exists(os.path.join(d, f"pwm{i}_enable")):
-        raise OpError(f"Lüfter {fan} hat keine Kurven-Schnittstelle")
+        raise OpError(T("Lüfter {fan} hat keine Kurven-Schnittstelle", fan=fan))
     if not a.get("enable", True):
         _write(os.path.join(d, f"pwm{i}_enable"), 2)  # 2 = Werkskurve des Profils
-        return "Werkskurve"
+        return T("Werkskurve")
     pts = a.get("points")
     if not isinstance(pts, list) or len(pts) != 8:
-        raise OpError("genau 8 Punkte erforderlich")
+        raise OpError(T("genau 8 Punkte erforderlich"))
     clean = []
     for n, p in enumerate(pts):
-        t = _int(p[0], 0, 110, f"Punkt {n + 1} Temperatur")
-        v = _int(p[1], 0, 255, f"Punkt {n + 1} PWM")
+        if not isinstance(p, (list, tuple)) or len(p) != 2:
+            raise OpError(T("genau 8 Punkte erforderlich"))
+        t = _int(p[0], 0, 110, T("Punkt {n} Temperatur", n=n + 1))
+        v = _int(p[1], 0, 255, T("Punkt {n} PWM", n=n + 1))
         clean.append((t, v))
     for n in range(1, 8):
         if clean[n][0] <= clean[n - 1][0]:
-            raise OpError("Temperaturen müssen streng steigen")
+            raise OpError(T("Temperaturen müssen streng steigen"))
         if clean[n][1] < clean[n - 1][1]:
-            raise OpError("Drehzahlen dürfen nicht fallen")
+            raise OpError(T("Drehzahlen dürfen nicht fallen"))
     # Sicherheitsnetz: ab 85 °C muss der Lüfter mindestens 20 % drehen
     for t, v in clean:
         if t >= 85 and v < 51:
-            raise OpError(f"Sicherheitsgrenze: bei {t}°C mindestens 20% Lüfter")
+            raise OpError(T("Sicherheitsgrenze: bei {temp}°C mindestens 20% Lüfter", temp=t))
     for n, (t, v) in enumerate(clean, start=1):
         _write(os.path.join(d, f"pwm{i}_auto_point{n}_temp"), t)
         _write(os.path.join(d, f"pwm{i}_auto_point{n}_pwm"), v)
     _write(os.path.join(d, f"pwm{i}_enable"), 1)
-    return "aktiv"
+    return T("aktiv")
 
 
 def op_charge_limit(a):
     value = _int(a.get("value"), 20, 100, "Ladelimit")
     bat = _battery()
     if not bat:
-        raise OpError("kein Akku mit charge_control_end_threshold")
+        raise OpError(T("kein Akku mit charge_control_end_threshold"))
     _write(os.path.join(bat, "charge_control_end_threshold"), value)
     os.makedirs(ETC_DIR, exist_ok=True)
     _write(CHARGE_FILE, value)
@@ -306,13 +422,13 @@ def op_fn_lock(a):
         if os.path.exists(p):
             _write(p, value)
             return value
-    raise OpError("Kernel bietet keine FN-Lock-Schnittstelle (Fn+Esc nutzen)")
+    raise OpError(T("Kernel bietet keine FN-Lock-Schnittstelle (Fn+Esc nutzen)"))
 
 
 def op_service(a):
     name, action = a.get("name"), a.get("action")
     if name not in SERVICES or action not in SERVICE_ACTIONS:
-        raise OpError("Dienst/Aktion nicht erlaubt")
+        raise OpError(T("Dienst/Aktion nicht erlaubt"))
     cmd = ["systemctl", action, f"{name}.service"]
     if action in ("enable", "disable"):
         cmd.insert(2, "--now")
@@ -458,10 +574,10 @@ class Slash:
 def op_slash(a):
     path = _slash_device()
     if not path:
-        raise OpError("Slash-Gerät (0B05:19B6, Report 0x5D) nicht gefunden")
+        raise OpError(T("Slash-Gerät (0B05:19B6, Report 0x5D) nicht gefunden"))
     mode = a.get("mode")
     if mode not in SLASH_CODES and mode not in SLASH_SPECIAL:
-        raise OpError(f"unbekannter Slash-Modus {mode!r}")
+        raise OpError(T("unbekannter Slash-Modus {mode}", mode=repr(mode)[:40]))
     brightness = _int(a.get("brightness", 0), 0, 3, "Helligkeit")
     interval = _int(a.get("interval", 0), 0, 5, "Intervall")
     length = 35 if a.get("long", True) else 7
@@ -494,10 +610,10 @@ def op_slash(a):
             s.set_flag(0xA1, bool(o.get("show_on_sleep")))
             s.set_flag(0xA2, bool(o.get("battery_warning")))
     except OSError as e:
-        raise OpError(f"HID: {e.strerror or e}")
+        raise OpError(T("HID: {error}", error=e.strerror or e))
     finally:
         s.close()
-    return f"{mode}, Helligkeit {brightness}"
+    return T("{mode}, Helligkeit {brightness}", mode=mode, brightness=brightness)
 
 
 # ----------------------------------------------------------------------------
@@ -564,7 +680,7 @@ def _hid_send(fd, data, length, feature):
 def op_aura(a):
     mode = _int(a.get("mode", 0), 0, 10, "Aura-Modus")
     if mode not in AURA_MODES:
-        raise OpError(f"Aura-Modus {mode} nicht erlaubt")
+        raise OpError(T("Aura-Modus {mode} nicht erlaubt", mode=mode))
     r, g, b = (_int(a.get(k, 0), 0, 255, k) for k in ("r", "g", "b"))
     speed = _int(a.get("speed", 0xEB), 0, 255, "Geschwindigkeit")
     if speed not in AURA_SPEEDS:
@@ -592,7 +708,7 @@ def op_aura(a):
                 _hid_send(fd, [0x5A] + list(b"ASUS Tech.Inc."), n, True)
                 _hid_send(fd, [0x5A, 0xBA, 0xC5, 0xC4, brightness], n, True)
         except OSError as e:
-            raise OpError(f"HID {path}: {e.strerror or e}")
+            raise OpError(T("HID {path}: {error}", path=path, error=e.strerror or e))
         finally:
             os.close(fd)
     led = "/sys/class/leds/asus::kbd_backlight/brightness"
@@ -606,11 +722,12 @@ def op_aura(a):
     if not done:
         # Tastatur ohne RGB (viele TUF/Vivobook/Zenbook): nur die Helligkeit zählt
         if led_done:
-            return f"Helligkeit {brightness} (keine RGB-Tastatur)"
+            return T("Helligkeit {brightness} (keine RGB-Tastatur)", brightness=brightness)
         if brightness is None and os.path.exists(led):
-            return "keine RGB-Tastatur"
-        raise OpError("keine ASUS-Tastaturbeleuchtung gefunden")
-    return f"Modus {mode}, #{r:02x}{g:02x}{b:02x}" + (f", Helligkeit {brightness}" if brightness is not None else "")
+            return T("keine RGB-Tastatur")
+        raise OpError(T("keine ASUS-Tastaturbeleuchtung gefunden"))
+    return (T("Modus {mode}, #{color}", mode=mode, color=f"{r:02x}{g:02x}{b:02x}")
+            + (T(", Helligkeit {brightness}", brightness=brightness) if brightness is not None else ""))
 
 
 # ----------------------------------------------------------------------------
@@ -673,7 +790,7 @@ def _run_quiet(cmd, timeout=20):
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
-        raise OpError(f"{cmd[0]}: {e}")
+        raise OpError(T("{command}: {error}", command=cmd[0], error=e))
 
 
 SUPERGFX_CONF = "/etc/supergfxd.conf"
@@ -711,7 +828,7 @@ class _SupergfxPaused:
         if self.was_active:
             r = _run_quiet(["systemctl", "stop", "supergfxd.service"], timeout=30)
             if r.returncode != 0:
-                raise OpError("supergfxd konnte nicht angehalten werden: " + r.stderr.strip())
+                raise OpError(T("supergfxd konnte nicht angehalten werden: {error}", error=r.stderr.strip()))
         return self
 
     def __exit__(self, *exc):
@@ -740,11 +857,11 @@ def _gpu_switch(a, switch):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise OpError("GPU-Umschaltung läuft bereits")
+            raise OpError(T("GPU-Umschaltung läuft bereits"))
         if switch is _gpu_cardwire:
             return switch(a)
         if _cardwire_property().returncode == 0 or _service_running("cardwired"):
-            raise OpError("Cardwire ist aktiv. Für Firmware-Umschaltung zuerst Cardwire beenden.")
+            raise OpError(T("Cardwire ist aktiv. Für Firmware-Umschaltung zuerst Cardwire beenden."))
         with _SupergfxPaused():
             return switch(a)
 
@@ -753,7 +870,7 @@ def _service_running(name):
     r = _run_quiet(["/usr/bin/systemctl", "show", "--property=ActiveState", "--value",
                     name + ".service"], timeout=5)
     if r.returncode or not r.stdout.strip():
-        raise OpError(f"Dienstzustand von {name} konnte nicht geprüft werden")
+        raise OpError(T("Dienstzustand von {name} konnte nicht geprüft werden", name=name))
     return r.stdout.strip() not in ("inactive", "failed")
 
 
@@ -774,43 +891,43 @@ def op_gpu_cardwire(a):
 def _gpu_cardwire(a):
     target = {"eco": 0, "standard": 1}.get(a.get("mode"))
     if target is None:
-        raise OpError("Cardwire-Modus muss Eco oder Standard sein")
+        raise OpError(T("Cardwire-Modus muss Eco oder Standard sein"))
     if _service_running("supergfxd") or _service_running("switcheroo-control"):
-        raise OpError("Für Cardwire müssen supergfxd und switcheroo-control gestoppt sein")
+        raise OpError(T("Für Cardwire müssen supergfxd und switcheroo-control gestoppt sein"))
     before = _cardwire_property()
     if before.returncode:
-        raise OpError("Cardwire-Dienst oder Modus-Schnittstelle nicht erreichbar")
+        raise OpError(T("Cardwire-Dienst oder Modus-Schnittstelle nicht erreichbar"))
     if target == 0:
         if before.stdout.strip() == "u 0":
-            return "Cardwire: RTX-Zugriff bereits gesperrt"
+            return T("Cardwire: RTX-Zugriff bereits gesperrt")
         cards = _nvidia_pci()
         if (_read(_gpu_firmware("gpu_mux_mode")) != "1"
                 or _read(_gpu_firmware("dgpu_disable")) != "0" or len(cards) != 1):
-            raise OpError("Cardwire-Eco benötigt bestätigten Hybrid-MUX und genau eine sichtbare NVIDIA-GPU")
+            raise OpError(T("Cardwire-Eco benötigt bestätigten Hybrid-MUX und genau eine sichtbare NVIDIA-GPU"))
         card = cards[0]
         if _read(os.path.join(card, "boot_vga")) != "0":
-            raise OpError("Cardwire-Eco nicht möglich: NVIDIA ist die primäre Grafikkarte")
+            raise OpError(T("Cardwire-Eco nicht möglich: NVIDIA ist die primäre Grafikkarte"))
         connectors = glob.glob(os.path.join(card, "drm/card*/card*-*/status"))
         if not connectors or any(_read(path) != "disconnected" for path in connectors):
-            raise OpError("Cardwire-Eco nicht möglich: NVIDIA-Anschluss ist belegt oder unklar")
+            raise OpError(T("Cardwire-Eco nicht möglich: NVIDIA-Anschluss ist belegt oder unklar"))
     try:
         result = _cardwire_property(target)
         after = _cardwire_property()
         if result.returncode or after.returncode or after.stdout.strip() != f"u {target}":
-            raise OpError(result.stderr.strip() or after.stderr.strip() or "Modus nicht bestätigt")
+            raise OpError(result.stderr.strip() or after.stderr.strip() or T("Modus nicht bestätigt"))
     except OpError as error:
         # Hybrid gibt auch bei einem nur teilweise ausgeführten Eco-Versuch die Geräte frei.
         try:
             if _cardwire_property(1).returncode:
-                raise OpError("Moduswechsel fehlgeschlagen")
+                raise OpError(T("Moduswechsel fehlgeschlagen"))
         except OpError as rollback:
-            raise OpError(f"Cardwire: {error}; Hybrid konnte nicht wiederhergestellt werden") from rollback
-        raise OpError(f"Cardwire: {error}") from error
+            raise OpError(T("Cardwire: {error}; Hybrid konnte nicht wiederhergestellt werden", error=error)) from rollback
+        raise OpError(T("Cardwire: {error}", error=error)) from error
     if target == 1 and (not os.path.exists("/dev/nvidia-uvm") or not any(
             os.path.basename(os.path.realpath(os.path.join(card, "driver"))) == "nvidia"
             for card in _nvidia_pci())):
-        raise OpError("Cardwire ist auf Hybrid, aber NVIDIA-Treiber oder UVM ist nicht verfügbar")
-    return "Cardwire: " + ("RTX-Zugriff gesperrt" if target == 0 else "Hybrid")
+        raise OpError(T("Cardwire ist auf Hybrid, aber NVIDIA-Treiber oder UVM ist nicht verfügbar"))
+    return T("Cardwire: RTX-Zugriff gesperrt") if target == 0 else T("Cardwire: Hybrid")
 
 
 def op_gpu_eco(a):
@@ -822,19 +939,19 @@ def _gpu_eco(a):
     dg = _gpu_firmware("dgpu_disable")
     state = _read(dg)
     if state not in ("0", "1"):
-        raise OpError("dgpu_disable wird vom Kernel nicht bereitgestellt")
+        raise OpError(T("dgpu_disable wird vom Kernel nicht bereitgestellt"))
     if _read(_gpu_firmware("gpu_mux_mode")) != "1":
-        raise OpError("Eco benötigt einen bestätigten Hybrid-MUX")
+        raise OpError(T("Eco benötigt einen bestätigten Hybrid-MUX"))
     if state == "1" and not _nvidia_pci():
         _supergfx_set_mode("Integrated")
-        return "bereits Eco"
+        return T("bereits Eco")
 
     for card in _nvidia_pci():
         if _read(os.path.join(card, "boot_vga")) != "0":
-            raise OpError("Eco nicht möglich: NVIDIA ist die primäre Grafikkarte")
+            raise OpError(T("Eco nicht möglich: NVIDIA ist die primäre Grafikkarte"))
         connectors = glob.glob(os.path.join(card, "drm/card*/card*-*/status"))
         if any(_read(path) != "disconnected" for path in connectors):
-            raise OpError("Eco nicht möglich: NVIDIA-Anschluss ist belegt oder sein Status ist unklar")
+            raise OpError(T("Eco nicht möglich: NVIDIA-Anschluss ist belegt oder sein Status ist unklar"))
 
     left = _gpu_users()
     if left:
@@ -846,18 +963,19 @@ def _gpu_eco(a):
             if _run_quiet(["systemctl", "is-active", "-q", svc]).returncode == 0:
                 stopped.append(svc)
                 if _run_quiet(["systemctl", "stop", svc], timeout=30).returncode != 0:
-                    raise OpError("NVIDIA-Dienst konnte nicht angehalten werden: " + svc)
+                    raise OpError(T("NVIDIA-Dienst konnte nicht angehalten werden: {service}", service=svc))
         if driver_loaded:
             r = _run_quiet(["modprobe", "-r"] + NV_MODULES, timeout=30)
             if r.returncode != 0 or os.path.exists("/sys/module/nvidia"):
-                raise OpError("NVIDIA-Treiber ließ sich nicht entladen: " + (r.stderr.strip() or "in Benutzung"))
+                raise OpError(T("NVIDIA-Treiber ließ sich nicht entladen: {error}",
+                                error=r.stderr.strip() or T("in Benutzung")))
         _write(dg, 1)
         for _ in range(10):
             if _read(dg) == "1" and not _nvidia_pci():
                 _supergfx_set_mode("Integrated")
-                return "Eco"
+                return T("Eco")
             time.sleep(0.3)
-        raise OpError("Eco unbestätigt: Firmware oder PCI-Zustand widerspricht")
+        raise OpError(T("Eco unbestätigt: Firmware oder PCI-Zustand widerspricht"))
     except (OpError, OSError) as error:
         try:
             if state == "0" and _read(dg) != "0":
@@ -866,12 +984,12 @@ def _gpu_eco(a):
             if driver_loaded:
                 for mod in ("nvidia_drm", "nvidia_uvm"):
                     if _run_quiet(["modprobe", mod], timeout=30).returncode:
-                        raise OpError("Treiber konnte nicht wieder geladen werden: " + mod)
+                        raise OpError(T("Treiber konnte nicht wieder geladen werden: {module}", module=mod))
             for svc in stopped:
                 if _run_quiet(["systemctl", "start", "--no-block", svc]).returncode:
-                    raise OpError("Dienst konnte nicht wieder gestartet werden: " + svc)
+                    raise OpError(T("Dienst konnte nicht wieder gestartet werden: {service}", service=svc))
         except (OpError, OSError) as rollback:
-            raise OpError(f"{error}; Wiederherstellung fehlgeschlagen: {rollback}") from error
+            raise OpError(T("{error}; Wiederherstellung fehlgeschlagen: {rollback}", error=error, rollback=rollback)) from error
         raise
 
 
@@ -883,30 +1001,30 @@ def _gpu_standard(a):
     import time
     dg = _gpu_firmware("dgpu_disable")
     if _blacklisted_nvidia():
-        raise OpError("NVIDIA-Treiber ist gesperrt")
+        raise OpError(T("NVIDIA-Treiber ist gesperrt"))
     if os.path.exists(dg):
         if _read(dg) != "0":
             _write(dg, 0)
         if _read(dg) != "0":
-            raise OpError("Standard wurde von der Firmware nicht bestätigt")
+            raise OpError(T("Standard wurde von der Firmware nicht bestätigt"))
     _write("/sys/bus/pci/rescan", 1)
     for _ in range(10):
         if _nvidia_pci():
             break
         time.sleep(0.5)
     else:
-        raise OpError("NVIDIA-GPU nach Wiedereinschalten nicht am PCI-Bus erkannt")
+        raise OpError(T("NVIDIA-GPU nach Wiedereinschalten nicht am PCI-Bus erkannt"))
     for mod in ("nvidia_drm", "nvidia_uvm"):
         r = _run_quiet(["modprobe", mod], timeout=30)
         if r.returncode:
-            raise OpError("NVIDIA-Treiber konnte nicht geladen werden: " + r.stderr.strip())
+            raise OpError(T("NVIDIA-Treiber konnte nicht geladen werden: {error}", error=r.stderr.strip()))
     for _ in range(10):
         if any(os.path.basename(os.path.realpath(os.path.join(d, "driver"))) == "nvidia"
                for d in _nvidia_pci()) and os.path.exists("/dev/nvidia-uvm"):
             _supergfx_set_mode("Hybrid")
-            return "Standard"
+            return T("Standard")
         time.sleep(0.5)
-    raise OpError("NVIDIA-GPU oder UVM noch nicht betriebsbereit")
+    raise OpError(T("NVIDIA-GPU oder UVM noch nicht betriebsbereit"))
 
 
 def _blacklisted_nvidia():
@@ -940,37 +1058,42 @@ def restore():
     if v and v.isdigit():
         try:
             op_charge_limit({"value": int(v)})
-            print(f"Ladelimit {v}% wiederhergestellt")
+            print(f"charge limit {v}% restored")
         except OpError as e:
-            print(f"Fehler: {e}", file=sys.stderr)
+            print(f"error: {e}", file=sys.stderr)
             return 1
     return 0
 
 
 def main():
+    global LANG
     if os.geteuid() != 0:
-        print(json.dumps({"error": "muss als root laufen (pkexec)"}))
+        print(json.dumps({"error": T("muss als root laufen (pkexec)")}))
         return 2
     if "--restore" in sys.argv[1:]:
         return restore()
     try:
         req = json.loads(sys.stdin.read(1_000_000) or "{}")
     except json.JSONDecodeError as e:
-        print(json.dumps({"error": f"ungültiges JSON: {e}"}))
+        print(json.dumps({"error": T("ungültiges JSON: {error}", error=e)}))
         return 2
+    if not isinstance(req, dict):
+        print(json.dumps({"error": T("ungültiger Eintrag")}))
+        return 2
+    LANG = "de" if req.get("lang") == "de" else "en"
     ops = req.get("ops", [])
     if not isinstance(ops, list) or len(ops) > 64:
-        print(json.dumps({"error": "ops muss eine Liste (≤64) sein"}))
+        print(json.dumps({"error": T("ops muss eine Liste (≤64) sein")}))
         return 2
     results = []
     for a in ops:
         if not isinstance(a, dict):
-            results.append({"op": None, "ok": False, "msg": "ungültiger Eintrag"})
+            results.append({"op": None, "ok": False, "msg": T("ungültiger Eintrag")})
             continue
         name = a.get("op")
-        fn = OPS.get(name)
+        fn = OPS.get(name) if isinstance(name, str) else None
         if fn is None:
-            results.append({"op": name, "ok": False, "msg": "unbekannte Operation"})
+            results.append({"op": str(name)[:40], "ok": False, "msg": T("unbekannte Operation")})
             continue
         try:
             results.append({"op": name, "ok": True, "msg": str(fn(a))})

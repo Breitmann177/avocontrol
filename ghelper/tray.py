@@ -109,7 +109,7 @@ class Tray:
         try:
             self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         except GLib.Error as e:
-            print(f"[tray] Session-Bus nicht verfügbar: {e.message}")
+            print(f"[tray] session bus not available: {e.message}")
             return
         sni = Gio.DBusNodeInfo.new_for_xml(SNI_XML).interfaces[0]
         menu = Gio.DBusNodeInfo.new_for_xml(MENU_XML).interfaces[0]
@@ -132,7 +132,7 @@ class Tray:
         try:
             conn.call_finish(res)
         except GLib.Error as e:
-            print(f"[tray] Registrierung fehlgeschlagen: {e.message}")
+            print(f"[tray] registration failed: {e.message}")
 
     # ----------------------------------------------------------------- SNI
     def _sni_prop(self, conn, sender, path, iface, prop):

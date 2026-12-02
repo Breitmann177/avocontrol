@@ -9,6 +9,7 @@ import select
 import threading
 
 from . import hardware as hw
+from .i18n import _
 
 try:
     import evdev
@@ -27,7 +28,7 @@ class Hotkeys:
         self.learn_cb = None
         self.devices = []
         self.available = evdev is not None
-        self.error = None if self.available else "python3-evdev nicht installiert"
+        self.error = None if self.available else _("python3-evdev nicht installiert")
         if self.available:
             threading.Thread(target=self._loop, daemon=True).start()
 
@@ -49,7 +50,7 @@ class Hotkeys:
             else:
                 d.close()
         if not any(not kb for _, kb in devs):
-            self.error = "Hotkey-Gerät nicht lesbar (Gruppe 'input' oder udev-Regel fehlt)"
+            self.error = _("Hotkey-Gerät nicht lesbar (Gruppe 'input' oder udev-Regel fehlt)")
         return devs
 
     def _loop(self):

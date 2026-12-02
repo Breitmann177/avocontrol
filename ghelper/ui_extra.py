@@ -6,26 +6,27 @@ Zeile „ASUS Dienste laufen: N“ mit Starten/Beenden. Texte aus Strings.de.res
 from gi.repository import Gtk
 
 from . import hardware as hw
+from . import i18n
+from .i18n import N_, _
 from .widgets import Dropdown, Scale, SmallButton, check, icon, label
 
-# Extra.cs customActions (Reihenfolge und deutsche Texte des Originals)
+# Extra.cs customActions (order as in the original); values are translated when shown.
 ACTIONS = {
-    "none": "Standard",
-    "volume_down": "Lautstärke verringern",
-    "volume_up": "Lautstärke erhöhen",
-    "mute": "Stummschalten",
-    "screenshot": "Druck",
-    "play_pause": "Wiedergabe / Pause",
-    "aura": "Aura umschalten",
-    "cycle_mode": "Leistungsmodus",
-    "cycle_screen": "Bildschirm umschalten",
-    "lock": "Bildschirm sperren",
-    "fnlock": "FN Sperre umschalten",
-    "mic_mute": "Mikrofon stummschalten",
-    "toggle_window": "G-Helper Fenster öffnen",
-    "command": "Benutzerdefiniert",
+    "none": N_("Standardbelegung"),
+    "volume_down": N_("Lautstärke verringern"),
+    "volume_up": N_("Lautstärke erhöhen"),
+    "mute": N_("Stummschalten"),
+    "screenshot": N_("Druck"),
+    "play_pause": N_("Wiedergabe / Pause"),
+    "aura": N_("Aura umschalten"),
+    "cycle_mode": N_("Leistungsmodus"),
+    "cycle_screen": N_("Bildschirm umschalten"),
+    "lock": N_("Bildschirm sperren"),
+    "fnlock": N_("FN Sperre umschalten"),
+    "mic_mute": N_("Mikrofon stummschalten"),
+    "toggle_window": N_("G-Helper Fenster öffnen"),
+    "command": N_("Benutzerdefiniert"),
 }
-ACTION_BY_LABEL = {v: k for k, v in ACTIONS.items()}
 
 # Extra.Designer.cs: labelM1 … labelM4 ("M4/ROG:"), labelFNF4 …
 KEY_NAMES = {
@@ -48,12 +49,12 @@ def title(icon_name, text):
 
 class ExtraWindow(Gtk.Window):
     def __init__(self, parent, ctl, hotkeys):
-        super().__init__(title="Extra-Einstellungen", transient_for=parent, modal=False,
+        super().__init__(title=_("Extra-Einstellungen"), transient_for=parent, modal=False,
                          default_width=500, default_height=760)
         self.add_css_class("ghelper")
         hb = Gtk.HeaderBar(show_title_buttons=True, decoration_layout=":close")
         hb.set_title_widget(Gtk.Box())
-        hb.pack_start(label("Extra-Einstellungen", "title"))
+        hb.pack_start(label(_("Extra-Einstellungen"), "title"))
         self.set_titlebar(hb)
         self.ctl, self.cfg, self.hotkeys = ctl, ctl.cfg, hotkeys
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -69,12 +70,12 @@ class ExtraWindow(Gtk.Window):
 
     # ------------------------------------------------------- Tastenbelegung
     def _bindings(self):
-        head = title("keyboard", "Tastenbelegung")
+        head = title("keyboard", _("Tastenbelegung"))
         head.append(Gtk.Box(hexpand=True))
-        learn = SmallButton("Taste erkennen", "add", tiny=True)
+        learn = SmallButton(_("Taste erkennen"), "add", tiny=True)
         learn.connect("clicked", self._learn)
         head.append(learn)
-        reset = SmallButton("Zurücksetzen", tiny=True)
+        reset = SmallButton(_("Zurücksetzen"), tiny=True)
         reset.connect("clicked", self._reset)
         head.append(reset)
         self.box.append(head)
@@ -99,12 +100,11 @@ class ExtraWindow(Gtk.Window):
         name.set_size_request(80, -1)
         name.set_tooltip_text(key)
         row.append(name)
-        entry = Gtk.Entry(text=b.get("command", ""), placeholder_text="Aktion", hexpand=True,
+        entry = Gtk.Entry(text=b.get("command", ""), placeholder_text=_("Aktion"), hexpand=True,
                           sensitive=b.get("action") == "command")
         entry.add_css_class("gh-entry")
 
-        def changed(v, k=key, e=entry):
-            act = ACTION_BY_LABEL[v]
+        def changed(act, k=key, e=entry):
             kb = self.cfg["keybinds"]
             kb[k] = {"action": act, "command": e.get_text()}
             self.cfg["keybinds"] = kb
@@ -114,7 +114,13 @@ class ExtraWindow(Gtk.Window):
             kb = self.cfg["keybinds"]
             kb[k]["command"] = e.get_text()
             self.cfg["keybinds"] = kb
-        drop = Dropdown(list(ACTIONS.values()), ACTIONS.get(b.get("action", "none"), "Standard"), changed)
+        current = b.get("action", "none")
+        if current not in ACTIONS and not current.startswith("mode_"):
+            current = "none"
+        items = list(ACTIONS)
+        if current not in items:            # mode_<id> bindings from config.json stay selectable
+            items.append(current)
+        drop = Dropdown(items, current, changed, display=self._action_label)
         drop.set_size_request(190, -1)
         drop.set_hexpand(False)
         entry.connect("changed", cmd_changed)
@@ -124,12 +130,12 @@ class ExtraWindow(Gtk.Window):
 
     def _learn(self, *_):
         if not self.hotkeys.available:
-            self.learn_info.set_label("python3-evdev fehlt")
+            self.learn_info.set_label(_("python3-evdev fehlt"))
             return
-        self.learn_info.set_label("Jetzt die Taste drücken …")
+        self.learn_info.set_label(_("Jetzt die Taste drücken …"))
 
         def got(name):
-            self.learn_info.set_label(f"Erkannt: {name}")
+            self.learn_info.set_label(_("Erkannt: {key}").format(key=name))
             kb = self.cfg["keybinds"]
             if name not in kb:
                 kb[name] = {"action": "toggle_window", "command": ""}
@@ -146,18 +152,19 @@ class ExtraWindow(Gtk.Window):
 
     # ---------------------------------------------------- Laptopbeleuchtung
     def _backlight(self):
-        self.box.append(title("gamma", "Laptopbeleuchtung"))
+        self.box.append(title("gamma", _("Laptopbeleuchtung")))
         p = self.cfg["kbd"].setdefault("power", {"awake": True, "boot": True, "sleep": False, "shutdown": False})
         row = Gtk.Box(spacing=8)
-        name = label("Tastatur")
+        name = label(_("Tastatur"))
         name.set_size_request(80, -1)
         row.append(name)
-        for key, text in (("awake", "Aktiv"), ("boot", "Start"), ("sleep", "Standby"), ("shutdown", "Herunterfahren")):
+        for key, text in (("awake", _("Aktiv")), ("boot", _("Start")), ("sleep", _("Standby")),
+                          ("shutdown", _("Herunterfahren"))):
             row.append(check(text, p.get(key, False), lambda a, k=key: self._power(k, a)))
         self.box.append(row)
 
         row = Gtk.Box(spacing=8)
-        name = label("Helligkeit")
+        name = label(_("Helligkeit"))
         name.set_size_request(80, -1)
         row.append(name)
         levels = ["off", "low", "med", "high"]
@@ -175,12 +182,14 @@ class ExtraWindow(Gtk.Window):
 
         def done(res):
             if isinstance(res, Exception) or not res[0]:
-                self.ctl.toast(f"Laptopbeleuchtung: {res if isinstance(res, Exception) else res[1].splitlines()[-1]}")
+                detail = res if isinstance(res, Exception) else (res[1].splitlines() or [""])[-1]
+                self.ctl.toast(_("Laptopbeleuchtung: {message}").format(message=detail))
         hw.run_async(lambda: hw.run(["asusctl", "aura", "power", "keyboard", *flags]), done)
 
     # -------------------------------------------------------------- Sonstiges
     def _other(self):
-        self.box.append(title("settings", "Sonstiges"))
+        self.box.append(title("settings", _("Sonstiges")))
+        self._language()
         a = self.cfg["automation"]
 
         def flag(key):
@@ -191,36 +200,59 @@ class ExtraWindow(Gtk.Window):
             return f
         # Originaloptionen, soweit unter Linux umsetzbar
         boot = hw.armoury_attr("boot_sound")
-        cb = check("Boot-Sound", bool(boot and boot["current"] == 1), self._boot_sound)
+        cb = check(_("Boot-Sound"), bool(boot and boot["current"] == 1), self._boot_sound)
         cb.set_sensitive(boot is not None)
         self.box.append(cb)
-        self.box.append(check("dGPU beim Akkubetrieb abschalten (Auto-Eco)", a["auto_eco_battery"],
+        self.box.append(check(_("dGPU beim Akkubetrieb abschalten (Auto-Eco)"), a["auto_eco_battery"],
                               flag("auto_eco_battery")))
-        self.box.append(check("Slash Lighting: Im Batteriebetrieb abschalten", a["slash_off_battery"],
+        self.box.append(check(_("Slash Lighting: Im Batteriebetrieb abschalten"), a["slash_off_battery"],
                               flag("slash_off_battery")))
 
-        names = ["Nicht ändern"] + [self.cfg.mode_by_id(m)["name"] for m in self.cfg["mode_order"]]
         ids = [""] + list(self.cfg["mode_order"])
 
+        def mode_text(mid):
+            return self.ctl.mode_name(mid) if mid else _("Nicht ändern")
+
         def setter(key):
-            def f(v):
+            def f(mid):
                 aa = self.cfg["automation"]
-                aa[key] = ids[names.index(v)]
+                aa[key] = mid
                 self.cfg["automation"] = aa
             return f
-        for key, text in (("mode_on_ac", "Leistungsmodus am Netzteil"),
-                          ("mode_on_battery", "Leistungsmodus im Akkubetrieb")):
+        for key, text in (("mode_on_ac", _("Leistungsmodus am Netzteil")),
+                          ("mode_on_battery", _("Leistungsmodus im Akkubetrieb"))):
             row = Gtk.Box(spacing=6)
             row.append(label(text, hexpand=True))
-            sel = names[ids.index(a[key])] if a[key] in ids else names[0]
-            d = Dropdown(names, sel, setter(key), hexpand=False)
+            sel = a[key] if a[key] in ids else ""
+            d = Dropdown(ids, sel, setter(key), hexpand=False, display=mode_text)
             d.set_size_request(170, -1)
             row.append(d)
             self.box.append(row)
 
     def _boot_sound(self, active):
         self.ctl.helper.submit([{"op": "armoury", "name": "boot_sound", "value": 1 if active else 0}],
-                               lambda r: self.ctl._report(r, "Boot-Sound"))
+                               lambda r: self.ctl._report(r, _("Boot-Sound")))
+
+    def _action_label(self, act):
+        if act in ACTIONS:
+            return _(ACTIONS[act])
+        if act.startswith("mode_") and act[5:] in self.cfg["modes"]:
+            return f'{_("Leistungsmodus")}: {self.ctl.mode_name(act[5:])}'
+        return act
+
+    # ------------------------------------------------------------- Sprache
+    def _language(self):
+        """Automatisch | Deutsch | English – stored in config.json, applied after a restart."""
+        row = Gtk.Box(spacing=6)
+        # Both words, so the setting can be found whatever language is active.
+        other = "Language" if i18n.current() == "de" else "Sprache"
+        row.append(label(f'{_("Sprache")} / {other}', hexpand=True))
+        labels = i18n.choice_labels()
+        d = Dropdown(list(i18n.CHOICES), self.cfg["language"], self.ctl.set_language, hexpand=False,
+                     display=lambda c: labels[c])
+        d.set_size_request(220, -1)
+        row.append(d)
+        self.box.append(row)
 
     # ------------------------------------------------------- ASUS Dienste
     def _services(self):
@@ -238,11 +270,11 @@ class ExtraWindow(Gtk.Window):
 
     def _refresh_services(self):
         n = self._running()
-        self.services_label.set_label(f"ASUS Dienste laufen: {n}")
-        self.services_btn.text.set_label("Beenden" if n else "Starten")
+        self.services_label.set_label(_("ASUS Dienste laufen: {count}").format(count=n))
+        self.services_btn.text.set_label(_("Stoppen") if n else _("Starten"))
 
     def _toggle_services(self, *_):
         action = "stop" if self._running() else "start"
-        self.services_label.set_label("Beende Dienste" if action == "stop" else "Starte Dienste")
+        self.services_label.set_label(_("Beende Dienste") if action == "stop" else _("Starte Dienste"))
         for s in SERVICES:
             self.ctl.service(s, action, self._refresh_services)

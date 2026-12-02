@@ -128,8 +128,12 @@ def section_header(icon_name, title):
 
 
 class Dropdown(Gtk.DropDown):
-    def __init__(self, items, selected=None, on_change=None, hexpand=True):
-        super().__init__(model=Gtk.StringList.new(list(items)), hexpand=hexpand)
+    """items are the stored values; display(value) gives the visible (translated) text.
+    Callbacks always receive the value, never the translated text."""
+
+    def __init__(self, items, selected=None, on_change=None, hexpand=True, display=None):
+        self.display = display or str
+        super().__init__(model=Gtk.StringList.new([self.display(i) for i in items]), hexpand=hexpand)
         self.add_css_class("gh-drop")
         self.items = list(items)
         self._silent = False
@@ -153,7 +157,7 @@ class Dropdown(Gtk.DropDown):
     def set_items(self, items, selected=None):
         self._silent = True
         self.items = list(items)
-        self.set_model(Gtk.StringList.new(self.items))
+        self.set_model(Gtk.StringList.new([self.display(i) for i in self.items]))
         if selected in self.items:
             self.set_selected(self.items.index(selected))
         self._silent = False
