@@ -1,9 +1,9 @@
-# G-Helper Linux
+# G-Helper Linux – notes for contributors and coding agents
 
-- Zielsystem ist ein ASUS ROG Zephyrus G16 mit Intel-iGPU und RTX 5070 unter Fedora/GNOME/Wayland. Namik in `~/namik` verwendet Ollama auf Port 11434.
-- Ausgangsbasis lokal 80ab2f6. Upstream b2240ee prüft GPU-Übergänge und erfasst PCI-Geräte nach einem Wechsel neu. Der lokale Stand enthielt zusätzlich Änderungen in udev, Controller, GPU-Status und privilegiertem Helfer. Originaldiff und Basis stehen lokal unter `~/Downloads/ghelper-backup.ukXwYG/`.
-- Eco nutzt den ASUS-Firmwareschalter nur bei bestätigtem Hybrid-MUX. Erfolg benötigt Firmwarewert 1 und Abwesenheit der NVIDIA-Grafikkarte am PCI-Bus. Offene GPU-Dateien, primäre NVIDIA-Grafik oder belegte NVIDIA-Displayanschlüsse blockieren den Wechsel. Der Helfer sendet keine Prozesssignale und führt kein breit gefasstes PCI-Remove aus. Bei Fehlschlag nach Änderungen versucht er, den Ausgangszustand wiederherzustellen.
-- Standard prüft PCI-Erkennung, NVIDIA-Treiberbindung und NVIDIA-UVM. Der Zustand kann kurzzeitig unbekannt sein. Die GUI meldet Erfolg erst nach erneuter Hardwareabfrage.
-- Die unbedingte lokale Mutter-udev-Regel für NVIDIA wurde wegen des MUX- und Displayrisikos durch die vorhandene Hybrid-Bedingung ersetzt. Die lokale Lüfterkurven-Änderung mit entfernter Temperaturgrenze ist im Sicherungspatch erhalten. Die vorhandene Lüfter-Sicherheitsgrenze bleibt aktiv. Startpräferenzen lösen keinen zusätzlichen automatischen GPU-Wechsel beim Öffnen der App aus.
-- Ein in Ollama geladenes Modell kann Eco blockieren, obwohl gerade kein Prompt läuft. Nach Abschluss eigener Anfragen lässt es sich, falls nötig, mit `ollama stop qwen3.5:9b` entladen. Nach Standard prüft Namik die Wiederverfügbarkeit beim nächsten lokalen Prompt.
-- Live-Abnahme erfordert eine sichere Gelegenheit zum GPU-Wechsel und einen installierten, root-eigenen Helfer. Auf dem Zielsystem wurden lesend dgpu_disable=0, gpu_mux_mode=1 und die Bindung der RTX 5070 an nvidia festgestellt. Die Diagnoseumgebung sperrt den Zugriff auf systemd und Ollamas Loopback-API.
+- Reference system: ASUS ROG Zephyrus G16 (GU606AP) with Intel iGPU and RTX 5070 on Fedora, GNOME, Wayland.
+- Firmware Eco uses the ASUS dGPU switch only with a confirmed hybrid MUX. Success requires firmware value 1 and the NVIDIA GPU being gone from the PCI bus. Open GPU device files, NVIDIA as primary GPU or a used NVIDIA display output block the switch. The helper sends no signals to processes and performs no broad PCI removal; after a failure it tries to restore the previous state.
+- Standard checks PCI detection, NVIDIA driver binding and NVIDIA UVM. The state can be unknown for a moment; the GUI reports success only after reading the hardware state again.
+- The udev rule that hides the NVIDIA card from Mutter only applies in hybrid MUX mode (display/MUX safety). The fan safety limit (at least 20% from 85 °C) in the helper must stay. Opening the app does not trigger an automatic GPU switch.
+- A model loaded by a local LLM server (for example Ollama) can keep the GPU busy and block Eco even when no request is running; unload it before switching.
+- Live hardware tests need a safe moment for GPU switching and the installed, root-owned helper. Never run the helper from a user-writable source checkout.
+- User-visible text: German source strings in `_()` / `N_()`, English in `ghelper/i18n.py`; helper messages in the `EN` table of `helper/ghelper-helper`. Run `python3 -m unittest discover -s tests` before committing.

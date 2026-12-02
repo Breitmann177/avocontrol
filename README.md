@@ -1,36 +1,54 @@
 # G-Helper Linux
 
+**English** | [Deutsch](README.de.md)
+
 <p align="center">
   <a href="https://github.com/Breitmann177/g-helper-linux/releases/latest/download/G-Helper-Linux.tar.gz"><img src="https://img.shields.io/badge/Linux-Download-333333" alt="Download for Linux"></a>
 </p>
 
-An unofficial Python 3, PyGObject, GTK4, and Libadwaita implementation of G-Helper for Fedora with GNOME or KDE on Wayland. Development uses the ASUS ROG Zephyrus G16 GU606AP. Runtime hardware detection selects the controls available on each model.
+An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops on Fedora (Wayland, GNOME or KDE), written in Python 3 with PyGObject, GTK4 and Libadwaita. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports.
 
-This project is independent of ASUS and seerge/G-Helper. It changes hardware power, fan, and battery settings. The GPL-3.0 license includes the applicable warranty disclaimer.
+> **Note:** This project is not affiliated with ASUS or seerge/G-Helper. It writes power, fan and battery settings directly to the hardware. Use it at your own risk; see the warranty disclaimer of the GPL-3.0.
 
-Private releases require a GitHub account with repository access.
+Private releases require a GitHub account with access to this repository.
+
+## Features
+
+- Performance modes Silent, Balanced and Turbo, plus custom modes, each with platform profile, EPP, CPU boost, power limits, CPU temperature limit and fan curves
+- GPU modes Eco, Standard, Ultimate (MUX, only where available and enabled) and Optimized (Eco on battery, Standard on AC)
+- Display refresh rate (Auto / lowest / highest rate of the panel), flicker-free software dimming, color temperature and an sRGB gamut profile
+- Keyboard lighting (mode, color, brightness, power states), Slash Lighting and FN-Lock where the hardware supports them
+- Battery charge limit with restoration after boot and resume, and a one-time charge to 100%
+- Configurable keys (ROG/M4, Fn+F5, Copilot, …), tray icon and autostart
+- User interface in German and English with automatic language detection
 
 ## Hardware support
 
-ASUS laptops supported by the kernel's `asus-wmi` and `asus-armoury` interfaces are the intended targets. These include ROG Zephyrus, Strix, Flow, and TUF models, with a reduced feature set on some Zenbook and Vivobook systems.
+ASUS laptops supported by the kernel's `asus-wmi` and `asus-armoury` interfaces are the intended targets: ROG Zephyrus, Strix, Flow and TUF, with a reduced feature set on some Zenbook and Vivobook systems.
 
 | Hardware | Behavior |
 | --- | --- |
 | Intel or AMD Ryzen | `coretemp` or `k10temp` temperatures; Intel RAPL where available |
-| NVIDIA, AMD, or no dGPU | GPU controls require a second GPU; Ultimate requires a MUX |
-| One to three fans | Displays supported fan-curve interfaces |
-| Different refresh rates | Reads the panel's available rates |
+| NVIDIA, AMD or no dGPU | GPU controls require a second GPU; Ultimate requires a MUX |
+| One to three fans | Shows the fan-curve interfaces the model provides |
+| Different refresh rates | Uses the panel's available rates |
 | RGB or single-color keyboard | Color controls require RGB support |
-| Slash lighting | Available when the hardware is detected |
+| Slash lighting | Available when the device is detected |
 | Power limits | Values are clamped to firmware-reported ranges |
 
-The GU606AP has preset profiles, including Quiet at 80 W with a custom fan curve. Other models begin with firmware defaults.
+The GU606AP has preset profiles, including Silent at 80 W with a custom fan curve. Other models start with the firmware defaults.
 
-When reporting compatibility, include the model and the `[hw] …` output from `g-helper-linux --no-apply`. Reports can be filed in the [issue tracker](https://github.com/Breitmann177/g-helper-linux/issues).
+When reporting compatibility, include the model and the `[hw] …` line printed by `g-helper-linux --no-apply`. Reports can be filed in the [issue tracker](https://github.com/Breitmann177/g-helper-linux/issues).
+
+## Requirements
+
+- Fedora with Wayland (GNOME or KDE) on an ASUS laptop
+- `sudo` rights for the installation
+- Dependencies installed by `install.sh` through dnf: `python3`, `python3-gobject`, `gtk4`, `libadwaita`, `python3-evdev`, `colord`, `polkit`, `gnome-shell-extension-appindicator`, `wireplumber`, `playerctl`, and `asusctl`/`supergfxctl` (from the `lukenukem/asus-linux` COPR if they are missing)
 
 ## Installation
 
-On a supported Fedora ASUS laptop, clone the repository or extract the Linux release.
+Clone the repository (or extract the release archive) and run the installer as a normal user; it asks for `sudo` itself.
 
 ```bash
 git clone https://github.com/Breitmann177/g-helper-linux.git
@@ -38,45 +56,45 @@ cd g-helper-linux
 ./install.sh
 ```
 
-Log out and back in after installation for input permissions and tray integration. Update with `git pull` followed by `./install.sh`.
+Log out and back in once so the tray icon and the ROG key work. To update, run `git pull` and `./install.sh` again.
 
-The installer adds dependencies through dnf, a privileged helper, Polkit policies, udev rules, a charge-limit service, and a desktop entry. Its Polkit rule permits wheel-group users to invoke the helper without a password. The helper exposes predefined operations with value checks. GNOME tray support uses the AppIndicator extension.
+The installer copies the application to `/opt/g-helper-linux`, the privileged helper to `/usr/libexec/g-helper-linux`, and installs a Polkit action and rule, udev rules, a charge-limit service, a supergfxd drop-in, a session environment generator and a desktop entry. The Polkit rule lets **active local** members of the `wheel` group run the helper without a password; other users are asked for administrator authentication.
 
-Start from the application menu or run `g-helper-linux`.
+## Usage
+
+Start G-Helper from the application menu or with `g-helper-linux`.
 
 | Option | Behavior |
 | --- | --- |
 | `--hidden` | Start in the tray |
-| `--fans` | Open the fan and power window |
-| `--no-apply` | Inspect the interface without applying hardware settings |
+| `--fans` | Open the "Fans and Power" window |
+| `--extra` | Open the Extra settings window |
+| `--no-apply` | Test mode: show the interface without writing anything to the hardware |
 
-For a source-checkout preview, run `python3 -m ghelper --no-apply`. Uninstall with `./uninstall.sh`. User settings remain under `~/.config/g-helper-linux/`.
+For a preview from a source checkout, run `python3 -m ghelper --no-apply`.
 
-## Source layout
+## Language
 
-| Path | Purpose |
-| --- | --- |
-| `install.sh`, `uninstall.sh` | Installation and removal |
-| `helper/ghelper-helper` | Privileged operations invoked through pkexec |
-| `helper/ghelper-supergfx-sync` | Align supergfxd configuration with firmware state |
-| `data/` | Polkit, udev, systemd, desktop entry, and icon |
-| `ghelper/app.py` | Application lifecycle, windows, tray, and telemetry |
-| `ghelper/controller.py` | Profiles, GPU switching, display, and automation |
-| `ghelper/config.py` | Settings and presets |
-| `ghelper/hardware.py` | Hardware detection and helper queue |
-| `ghelper/display.py`, `icc.py` | Display modes, gamma, and color profiles |
-| `ghelper/tray.py`, `hotkeys.py` | Tray and evdev hotkeys |
-| `ghelper/ui_*.py`, `widgets.py`, `style.css` | Interface |
+The interface is available in German and English. In **Extra settings → Other → Language** you can choose:
+
+- **Automatic (system language)** – the default. German is used for `de`, `de_DE`, `de_AT`, `de_CH` and other German locales; English for `en`, `en_US`, `en_GB` and so on. Unknown, unsupported or missing locales (including `C`/`POSIX`) fall back to English. The effective locale is taken from `LC_ALL`, `LC_MESSAGES` or `LANG`, and a `LANGUAGE` list is respected.
+- **Deutsch** or **English** – an explicit choice that overrides the system language.
+
+The choice is stored in `~/.config/g-helper-linux/config.json` (`"language": "auto" | "de" | "en"`) and survives restarts. Because the windows are built once, G-Helper offers to restart itself after a change. Technical identifiers such as GPU mode values, hardware attributes and Windows power-mode names are not translated; the installer messages follow the system language. No network access or translation service is used.
+
+## Configuration
+
+Settings are stored per user in `~/.config/g-helper-linux/config.json` and are kept when the application is updated or removed. Older configuration files without a language entry keep all their settings and start in automatic mode. The privileged helper stores only the charge limit in `/etc/g-helper-linux/charge_limit`.
 
 ## Hardware interfaces
 
 | Feature | Interface |
 | --- | --- |
-| Quiet, Balanced, Turbo | ASUS platform profile and SoC power limits |
+| Silent, Balanced, Turbo | ASUS platform profile and SoC power profile |
 | Power mode | Per-core EPP |
-| CPU boost | `intel_pstate/no_turbo` |
+| CPU boost | `intel_pstate/no_turbo` or `cpufreq/boost` |
 | PL1 and PL2 | ASUS PPT attributes and Intel RAPL limits |
-| GPU-to-CPU Dynamic Boost | `nv_dynamic_boost`, when the GPU mode permits it |
+| GPU-to-CPU Dynamic Boost | `nv_dynamic_boost`, only while the dGPU is confirmed running |
 | CPU temperature limit | TCC offset |
 | Fan curves | `asus_custom_fan_curve` hwmon points and enable flags |
 | Firmware Eco and Standard | Privileged helper, ASUS dGPU switch, PCI and driver checks |
@@ -87,32 +105,40 @@ For a source-checkout preview, run `python3 -m ghelper --no-apply`. Uninstall wi
 | sRGB gamut | Generated ICC profile through colord |
 | Keyboard lighting | ASUS USB HID and keyboard-backlight interfaces |
 | Slash lighting | USB HID device `0B05:19B6` |
-| Charge limit | asusctl, battery sysfs, and persisted systemd restoration |
+| Charge limit | asusctl, battery sysfs and a systemd restore service |
 | Battery power | Voltage multiplied by current |
 
-Fan-curve temperatures must increase, PWM values must not decrease, and fan output at 85 °C or above must be at least 20%.
+## Safety and privacy
 
-## Known hardware and desktop limitations
+- The GUI never runs as root. All hardware writes go through `/usr/libexec/g-helper-linux/ghelper-helper`, which accepts only a fixed list of operations, determines all sysfs paths itself and checks every value against fixed and firmware-reported ranges. Malformed requests are rejected without a traceback.
+- The MUX (`gpu_mux_mode`) cannot be written directly; it is only switched through supergfxctl.
+- Fan curves are validated: temperatures must increase, PWM values must not decrease, and at 85 °C or above the fan must run at least at 20%.
+- Firmware Eco refuses to switch while programs hold the NVIDIA GPU, while NVIDIA is the primary GPU or while an NVIDIA display output is in use. The helper does not kill processes; G-Helper asks you to close them or to schedule Eco for the next restart.
+- The helper can start or stop only `asusd`, `supergfxd`, `tuned`, `tuned-ppd` and `power-profiles-daemon`.
+- Custom key commands are executed without a shell (split with `shlex`), as the user, not as root.
+- G-Helper sends no data anywhere. The Updates button runs `asusctl info`, `supergfxctl -v` and `dnf check-update` locally.
+
+## Known limitations
 
 The following observations were recorded on the GU606AP with kernel 7.3.4 and asusctl 6.3.8.
 
 - Slash control uses reverse-engineered HID packets because asusd exposes no matching Slash interface.
 - FN-Lock has no writable kernel interface on this setup. Use Fn+Esc; the application stores the preference.
-- The Cross Loading Processor Power attribute is unavailable. Its control stores a value without applying it.
+- The Cross Loading Processor Power attribute is unavailable; its control only stores a value.
 - ASUS PPT attributes report unavailable, so Intel RAPL provides the effective power limits.
-- EC fan curves provide no hysteresis. The corresponding controls store preferences.
+- EC fan curves provide no hysteresis. The corresponding controls only store preferences.
 - Fan RPM axes use percentages mapped to PWM, based on 6400/6400/10000 RPM maxima. Actual RPM may differ.
 - Wayland window placement is managed by the compositor.
-- GPU availability depends on firmware state, the NVIDIA driver, and active clients. Firmware Eco can be blocked by applications holding GPU device files.
-- The session environment generator selects Intel/Mesa for ordinary application launches in Hybrid mode. Existing processes need a new launch to inherit those settings.
-- On the tested laptop, Chromium can explicitly select the Intel render node with `--ozone-platform=wayland --render-node-override=/dev/dri/by-path/pci-0000:00:02.0-render`. Device paths vary between machines.
-- GNOME uses notifications for OSD feedback when layer-shell overlays are unavailable.
+- GPU availability depends on firmware state, the NVIDIA driver and active clients. Firmware Eco can be blocked by applications holding GPU device files.
+- The session environment generator selects Intel/Mesa for ordinary application launches in Hybrid mode. Processes that are already running need to be restarted to inherit those settings.
+- GNOME shows OSD feedback as notifications when layer-shell overlays are unavailable.
 - GNOME Night Light can overwrite gamma settings; the application reapplies its ramp periodically. Software dimming is unavailable on KDE.
-- Fedora's tuned-ppd may overwrite profile or EPP settings on AC-power changes.
+- Fedora's tuned-ppd may change the profile or EPP on AC-power changes; G-Helper follows such external profile changes.
+- A language change takes effect after G-Helper restarts.
 
 ## Optional Cardwire backend
 
-The default uses the firmware path. Cardwire is an optional Eco/Standard backend for Intel/NVIDIA systems in Hybrid MUX mode on Wayland. Its Eco mode keeps the NVIDIA driver bound. The interface distinguishes blocked GPU access from PCI power states such as D0, D3hot, and D3cold.
+The default uses the firmware path. Cardwire is an optional Eco/Standard backend for Intel/NVIDIA systems in Hybrid MUX mode on Wayland. Its Eco mode keeps the NVIDIA driver bound. The interface distinguishes blocked GPU access from PCI power states such as D0, D3hot and D3cold.
 
 Before switching backends, make the GPU available in firmware Standard. Check package conflicts. Run cardwired only with supergfxd and switcheroo-control stopped and protected against reactivation. Disable Cardwire's independent battery and display automation.
 
@@ -122,29 +148,62 @@ After closing the existing tray instance, launch
 GHELPER_GPU_BACKEND=cardwire g-helper-linux
 ```
 
-Eco and Standard then use Cardwire Integrated and Hybrid. Ultimate remains a firmware operation. Profiles, fans, lighting, and charge limits remain managed by G-Helper.
+Eco and Standard then use Cardwire Integrated and Hybrid. Ultimate remains a firmware operation. Profiles, fans, lighting and charge limits remain managed by G-Helper.
 
-To return, select Hybrid in Cardwire, stop cardwired, remove the temporary service and D-Bus changes, and restore the original GPU services. Start G-Helper without the backend variable and verify PCI detection, driver binding, and UVM.
+To return, select Hybrid in Cardwire, stop cardwired, remove the temporary service and D-Bus changes, and restore the original GPU services. Start G-Helper without the backend variable and verify PCI detection, driver binding and UVM.
 
 ### Recorded live test
 
-The existing project record describes Fedora 45, GNOME/Wayland, Intel Xe, an RTX 5070 Laptop GPU, NVIDIA 620.70.06, and Cardwire 0.12.3 from a signed Terra package. Cardwire automation was disabled. Measurements were whole-laptop battery power calculated from voltage and current, sampled every two seconds after an eight-second wait.
+An earlier project test on Fedora 45, GNOME/Wayland, Intel Xe, an RTX 5070 Laptop GPU, NVIDIA 620.70.06 and Cardwire 0.12.3 (signed Terra package, Cardwire automation disabled) measured whole-laptop battery power from voltage and current, sampled every two seconds after an eight-second wait.
 
 | Mode | Samples | Whole-laptop power, range and median | RTX state |
 | --- | ---: | --- | --- |
 | Firmware Standard | 8 | 17.21–17.41 W, median 17.34 W | D0, active |
-| Firmware Eco | 0 | Unmeasured; Chromium and Ptyxis blocked switching | — |
+| Firmware Eco | 0 | Not measured; Chromium and Ptyxis blocked switching | — |
 | Cardwire Eco 1 | 8 | 17.65–18.39 W, median 17.91 W | D0 |
 | Cardwire Eco 2 | 8 | 17.49–17.70 W, median 17.56 W | D0 |
 | Cardwire Eco 3 | 8 | 17.15–17.36 W, median 17.25 W | D0 |
 
-Three Eco–Standard cycles completed, but all 24 Eco samples remained at D0. These results establish no reproducible power saving. A complete comparison requires firmware Eco after clients release the GPU, followed by equivalent Cardwire measurements.
+Three Eco–Standard cycles completed, but all 24 Eco samples remained at D0, so these results show no reproducible power saving. A complete comparison requires firmware Eco after clients release the GPU, followed by equivalent Cardwire measurements. These are historical results and were not rerun for this documentation.
 
-The recorded Namik test used `qwen3.5:9b` at 100% CPU in Cardwire Eco and 100% GPU with 5.7 GB after Standard, while Ollama stayed running. Returning to firmware Standard restored the original services and removed the temporary Cardwire setup. These are historical project results; they were not rerun during documentation preparation.
+## Development and tests
+
+```bash
+python3 -m unittest discover -s tests -v   # no hardware access, no root
+python3 -m ghelper --no-apply               # GUI test mode, nothing is written
+```
+
+The tests cover locale detection and fallback, manual language choice and persistence, the completeness of the German/English catalog (including placeholders and leftover untranslated strings), configuration migration, and the helper's request and value validation. Hardware switching (GPU modes, fan curves, power limits) has to be tested manually on a real device.
+
+| Path | Purpose |
+| --- | --- |
+| `install.sh`, `uninstall.sh` | Installation and removal |
+| `helper/ghelper-helper` | Privileged operations invoked through pkexec |
+| `helper/ghelper-supergfx-sync` | Aligns the supergfxd configuration with the firmware state |
+| `data/` | Polkit, udev, systemd, desktop entry and icon |
+| `ghelper/app.py` | Application lifecycle, windows, tray and telemetry |
+| `ghelper/controller.py` | Modes, GPU switching, display and automation |
+| `ghelper/config.py` | Settings and presets |
+| `ghelper/i18n.py` | Language detection and the English catalog (German is the source language) |
+| `ghelper/hardware.py` | Hardware detection and helper queue |
+| `ghelper/display.py`, `icc.py` | Display modes, gamma and color profiles |
+| `ghelper/tray.py`, `hotkeys.py` | Tray and evdev hotkeys |
+| `ghelper/ui_*.py`, `widgets.py`, `style.css` | Interface |
+| `tests/` | Automated tests |
+
+New user-visible text is written in German inside `_("…")` (or `N_("…")` for tables) and needs an English entry in `ghelper/i18n.py`; the tests fail otherwise.
+
+## Uninstallation
+
+```bash
+./uninstall.sh
+```
+
+This removes the program files, helper, Polkit, udev and systemd files and the autostart entry. Your settings in `~/.config/g-helper-linux/` are kept.
 
 ## Attribution and license
 
-The original layout, colors, controls, chart colors, German strings, and icons derive from seerge/G-Helper. See the [upstream project](https://github.com/seerge/g-helper).
+The original layout, colors, controls, chart colors, German strings and icons derive from seerge/G-Helper. See the [upstream project](https://github.com/seerge/g-helper).
 
 Icons8 assets included upstream retain their attribution. See `ghelper/icons/LICENSE-ICONS.txt` and [Icons8](https://icons8.com).
 
