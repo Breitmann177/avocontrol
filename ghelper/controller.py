@@ -20,6 +20,7 @@ BOOST_EPP_SHIFT = {"Disabled": 0, "Enabled": 0, "Aggressive": 1, "Efficient Enab
 
 GPU_LABELS = {"eco": N_("Nur iGPU"), "standard": N_("iGPU + dGPU"), "ultimate": N_("Nur dGPU"), None: "–"}
 # Names of the built-in modes as stored in config.json (stable identifiers, shown translated).
+EPP_SETTLE_MS = 1500                  # wait for the platform-profile change to finish before re-checking EPP
 BUILTIN_MODE_NAMES = (N_("Leise"), N_("Ausbalanciert"), N_("Turbo"))
 CUSTOM_MODE_NAME = re.compile(r"Benutzerdefiniert (\d+)")
 
@@ -246,7 +247,19 @@ class Controller:
             if not m["curves_enabled"]:
                 self._capture_factory()
             self.emit("applied", mid)
+            if self.caps["epp"] and not self.dry_run:
+                GLib.timeout_add(EPP_SETTLE_MS, self._reassert_epp, mid)
         self.helper.submit(ops, done)
+
+    def _reassert_epp(self, mid):
+        """Changing the platform profile makes the kernel (e.g. Intel's SoC power slider) reset the EPP
+        shortly afterwards – usually to "performance". Write the mode's EPP once more after the change
+        has settled, but only if it actually differs and the mode is still the current one."""
+        if mid == self.cfg["current_mode"]:
+            want = self._epp_for(self.cfg.mode_by_id(mid))
+            if hw.epp() != want:
+                self.helper.submit([{"op": "epp", "value": want}], lambda r: self._report(r, _("Leistungsmodus")))
+        return False
 
     def apply_limits(self):
         m = self.cfg.mode
