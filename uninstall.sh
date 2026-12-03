@@ -3,7 +3,8 @@
 set -euo pipefail
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) GH_DE=1 ;; *) GH_DE=0 ;; esac
 sudo systemctl disable g-helper-linux-charge-limit.service 2>/dev/null || true
-sudo rm -f /etc/systemd/system/g-helper-linux-charge-limit.service /etc/systemd/system/supergfxd.service.d/g-helper-linux.conf
+sudo rm -f /etc/systemd/system/g-helper-linux-charge-limit.service /etc/systemd/system/supergfxd.service.d/g-helper-linux.conf \
+    /etc/systemd/system/nvidia-fallback.service.d/g-helper-linux.conf
 sudo systemctl daemon-reload
 sudo rm -rf /opt/g-helper-linux /usr/libexec/g-helper-linux /etc/g-helper-linux
 sudo rm -f /usr/local/bin/g-helper-linux \

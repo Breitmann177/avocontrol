@@ -152,6 +152,8 @@ EN = {
     "Dienst konnte nicht wieder gestartet werden: {service}": "service could not be restarted: {service}",
     "{error}; Wiederherstellung fehlgeschlagen: {rollback}": "{error}; restoring failed: {rollback}",
     "NVIDIA-Treiber ist gesperrt": "the NVIDIA driver is blocked",
+    "nouveau bedient ein unbekanntes Gerät": "nouveau drives an unknown device",
+    "nouveau ließ sich nicht entladen: {error}": "nouveau could not be unloaded: {error}",
     "Standard wurde von der Firmware nicht bestätigt": "Standard was not confirmed by the firmware",
     "NVIDIA-GPU nach Wiedereinschalten nicht am PCI-Bus erkannt": "NVIDIA GPU not detected on the PCI bus after power-on",
     "NVIDIA-Treiber konnte nicht geladen werden: {error}": "the NVIDIA driver could not be loaded: {error}",
@@ -846,6 +848,21 @@ def _nvidia_pci():
             and (_read(os.path.join(d, "class")) or "").startswith("0x03")]
 
 
+def _drop_nouveau():
+    """nouveau vor dem Wechsel entladen. Fedoras nvidia-fallback.service lädt ihn beim Booten
+    in Eco (NVIDIA-Treiber findet keine GPU). Ein geladener nouveau übernimmt die dGPU beim
+    PCI-Rescan vor dem NVIDIA-Treiber → Standard scheitert und Eco wird blockiert.
+    Die Blacklist (supergfxd, Kernel-Kommandozeile) verhindert danach ein erneutes Laden."""
+    if not os.path.exists("/sys/module/nouveau"):
+        return
+    bound = glob.glob("/sys/bus/pci/drivers/nouveau/[0-9a-f]*:*")
+    if any(_read(os.path.join(d, "vendor")) != "0x10de" for d in bound):
+        raise OpError(T("nouveau bedient ein unbekanntes Gerät"))
+    r = _run_quiet(["modprobe", "-r", "nouveau"], timeout=30)
+    if r.returncode != 0 or os.path.exists("/sys/module/nouveau"):
+        raise OpError(T("nouveau ließ sich nicht entladen: {error}", error=r.stderr.strip() or T("in Benutzung")))
+
+
 def _gpu_firmware(name):
     path = os.path.join(ARMOURY, name, "current_value")
     return path if os.path.exists(path) else os.path.join(NB_WMI, name)
@@ -964,6 +981,7 @@ def _gpu_eco(a):
                 stopped.append(svc)
                 if _run_quiet(["systemctl", "stop", svc], timeout=30).returncode != 0:
                     raise OpError(T("NVIDIA-Dienst konnte nicht angehalten werden: {service}", service=svc))
+        _drop_nouveau()
         if driver_loaded:
             r = _run_quiet(["modprobe", "-r"] + NV_MODULES, timeout=30)
             if r.returncode != 0 or os.path.exists("/sys/module/nvidia"):
@@ -1002,6 +1020,11 @@ def _gpu_standard(a):
     dg = _gpu_firmware("dgpu_disable")
     if _blacklisted_nvidia():
         raise OpError(T("NVIDIA-Treiber ist gesperrt"))
+    if os.path.exists("/sys/module/nouveau"):
+        left = _gpu_users()
+        if left:
+            raise OpError("BUSY:" + json.dumps(sorted({n for _, _, n in left})))
+        _drop_nouveau()
     if os.path.exists(dg):
         if _read(dg) != "0":
             _write(dg, 0)

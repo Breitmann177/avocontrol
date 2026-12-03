@@ -60,6 +60,8 @@ sudo install -m 0755 -o root -g root "$SRC/helper/ghelper-helper" "$LIBEXEC/ghel
 sudo install -m 0755 -o root -g root "$SRC/helper/ghelper-supergfx-sync" "$LIBEXEC/ghelper-supergfx-sync"
 # supergfxd vor jedem Start an den echten GPU-Zustand angleichen
 sudo install -D -m 0644 "$SRC/data/supergfxd-g-helper-linux.conf" /etc/systemd/system/supergfxd.service.d/g-helper-linux.conf
+# nvidia-fallback (akmod-nvidia) im Hybrid-Betrieb nicht nouveau laden lassen (blockiert Standard)
+sudo install -D -m 0644 "$SRC/data/nvidia-fallback-g-helper-linux.conf" /etc/systemd/system/nvidia-fallback.service.d/g-helper-linux.conf
 sudo systemctl daemon-reload
 
 green "$(t "Starter /usr/local/bin/g-helper-linux" "Launcher /usr/local/bin/g-helper-linux")"
