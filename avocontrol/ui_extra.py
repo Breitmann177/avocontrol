@@ -24,7 +24,7 @@ ACTIONS = {
     "lock": N_("Bildschirm sperren"),
     "fnlock": N_("FN Sperre umschalten"),
     "mic_mute": N_("Mikrofon stummschalten"),
-    "toggle_window": N_("G-Helper Fenster öffnen"),
+    "toggle_window": N_("Avocontrol Fenster öffnen"),
     "command": N_("Benutzerdefiniert"),
 }
 
@@ -51,7 +51,7 @@ class ExtraWindow(Gtk.Window):
     def __init__(self, parent, ctl, hotkeys):
         super().__init__(title=_("Extra-Einstellungen"), transient_for=parent, modal=False,
                          default_width=500, default_height=760)
-        self.add_css_class("ghelper")
+        self.add_css_class("avocontrol")
         hb = Gtk.HeaderBar(show_title_buttons=True, decoration_layout=":close")
         hb.set_title_widget(Gtk.Box())
         hb.pack_start(label(_("Extra-Einstellungen"), "title"))

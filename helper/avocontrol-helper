@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """
-G-Helper Linux – privilegierter Hardware-Helfer.
+Avocontrol – privilegierter Hardware-Helfer.
 
 Wird von der GUI über `pkexec` gestartet (Polkit-Regel erlaubt Mitgliedern
 der Gruppe `wheel` die Ausführung ohne Passwort). Liest einen JSON-Auftrag
@@ -12,7 +12,7 @@ und schreibt das Ergebnis als JSON auf stdout. Es werden ausschließlich die
 hier fest einprogrammierten Operationen ausgeführt; alle Pfade werden vom
 Helfer selbst ermittelt, alle Werte auf gültige Bereiche geprüft.
 
-Zusätzlich: `ghelper-helper --restore` (für den systemd-Dienst) stellt das
+Zusätzlich: `avocontrol-helper --restore` (für den systemd-Dienst) stellt das
 gespeicherte Akku-Ladelimit nach Boot/Resume wieder her.
 """
 import glob
@@ -21,7 +21,7 @@ import os
 import subprocess
 import sys
 
-ETC_DIR = "/etc/g-helper-linux"
+ETC_DIR = "/etc/avocontrol"
 CHARGE_FILE = os.path.join(ETC_DIR, "charge_limit")
 
 ARMOURY = "/sys/class/firmware-attributes/asus-armoury/attributes"
@@ -801,14 +801,14 @@ SUPERGFX_CONF = "/etc/supergfxd.conf"
 def _supergfx_set_mode(mode):
     """supergfxd-Konfiguration setzen. Eco → „Integrated“ (sonst schaltet supergfxd die dGPU
     bei seinem Neustart wieder ein), Standard → „Hybrid“. Dass beides nie im Widerspruch zur
-    Hardware steht, stellt zusätzlich ghelper-supergfx-sync vor jedem Start von supergfxd sicher."""
+    Hardware steht, stellt zusätzlich avocontrol-supergfx-sync vor jedem Start von supergfxd sicher."""
     try:
         with open(SUPERGFX_CONF) as f:
             conf = json.load(f)
     except (OSError, ValueError):
         return
     # Ohne hotplug_type „Asus“ schaltet supergfxd beim Neustart die dGPU trotz „Integrated“
-    # wieder ein (siehe ghelper-supergfx-sync).
+    # wieder ein (siehe avocontrol-supergfx-sync).
     if conf.get("mode") == mode and conf.get("hotplug_type") == "Asus":
         return
     conf["mode"] = mode
@@ -870,7 +870,7 @@ def _gpu_firmware(name):
 
 def _gpu_switch(a, switch):
     import fcntl
-    with open("/run/g-helper-linux-gpu.lock", "a") as lock:
+    with open("/run/avocontrol-gpu.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

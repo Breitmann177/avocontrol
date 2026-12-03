@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# G-Helper Linux – installer for Fedora (Wayland, GNOME/KDE)
+# Avocontrol – installer for Fedora (Wayland, GNOME/KDE)
 # Run as a normal user:  ./install.sh   (asks for sudo once)
 set -euo pipefail
 
@@ -8,8 +8,8 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) GH_DE=1 ;; *) GH_DE=0 ;; esa
 t() { if [[ $GH_DE == 1 ]]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PREFIX=/opt/g-helper-linux
-LIBEXEC=/usr/libexec/g-helper-linux
+PREFIX=/opt/avocontrol
+LIBEXEC=/usr/libexec/avocontrol
 
 green() { printf '\e[1;32m==>\e[0m %s\n' "$*"; }
 warn()  { printf '\e[1;33m!! \e[0m %s\n' "$*"; }
@@ -46,26 +46,63 @@ if ! command -v asusctl >/dev/null || ! command -v supergfxctl >/dev/null; then
     sudo dnf install -y asusctl supergfxctl
 fi
 
+# Umstieg vom früheren Namen „G-Helper Linux“: alte Installation entfernen, Ladelimit und Autostart
+# übernehmen. Die Einstellungen in ~/.config/g-helper-linux übernimmt das Programm beim ersten Start.
+OLD_AUTOSTART="$HOME/.config/autostart/g-helper-linux.desktop"
+if [[ -e /usr/libexec/g-helper-linux || -e /opt/g-helper-linux || -e "$OLD_AUTOSTART" ]]; then
+    green "$(t "Frühere Installation „G-Helper Linux“ wird ersetzt" "Replacing the former “G-Helper Linux” installation")"
+    pkill -u "$USER" -f 'python3 -m ghelper' 2>/dev/null || true
+    if [[ -f /etc/g-helper-linux/charge_limit && ! -f /etc/avocontrol/charge_limit ]]; then
+        sudo install -D -m 0644 /etc/g-helper-linux/charge_limit /etc/avocontrol/charge_limit
+    fi
+    sudo systemctl disable g-helper-linux-charge-limit.service 2>/dev/null || true
+    sudo rm -rf /opt/g-helper-linux /usr/libexec/g-helper-linux /etc/g-helper-linux
+    sudo rm -f /etc/systemd/system/g-helper-linux-charge-limit.service \
+        /etc/systemd/system/supergfxd.service.d/g-helper-linux.conf \
+        /etc/systemd/system/nvidia-fallback.service.d/g-helper-linux.conf \
+        /usr/local/bin/g-helper-linux \
+        /usr/share/polkit-1/actions/io.github.ghelper-linux.policy \
+        /etc/polkit-1/rules.d/49-g-helper-linux.rules \
+        /etc/udev/rules.d/90-g-helper-linux.rules \
+        /etc/systemd/user-environment-generators/90-g-helper-linux \
+        /usr/share/applications/g-helper-linux.desktop \
+        /usr/share/icons/hicolor/scalable/apps/g-helper-linux.svg
+    if [[ -f "$OLD_AUTOSTART" ]]; then
+        rm -f "$OLD_AUTOSTART"
+        install -D -m 0644 /dev/stdin "$HOME/.config/autostart/avocontrol.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Avocontrol
+Exec=avocontrol --hidden
+Icon=io.github.breitmann177.Avocontrol
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=3
+NoDisplay=false
+Terminal=false
+EOF
+    fi
+fi
+
 green "$(t "Programmdateien nach $PREFIX kopieren" "Copying program files to $PREFIX")"
 sudo rm -rf "$PREFIX"
 sudo install -d -m 0755 "$PREFIX"
-sudo cp -r "$SRC/ghelper" "$PREFIX/"
+sudo cp -r "$SRC/avocontrol" "$PREFIX/"
 sudo find "$PREFIX" -name '__pycache__' -prune -exec rm -rf {} +
 sudo chown -R root:root "$PREFIX"
 sudo chmod -R u=rwX,go=rX "$PREFIX"
 
 green "$(t "Root-Helfer nach $LIBEXEC installieren" "Installing the root helper to $LIBEXEC")"
 sudo install -d -m 0755 "$LIBEXEC"
-sudo install -m 0755 -o root -g root "$SRC/helper/ghelper-helper" "$LIBEXEC/ghelper-helper"
-sudo install -m 0755 -o root -g root "$SRC/helper/ghelper-supergfx-sync" "$LIBEXEC/ghelper-supergfx-sync"
+sudo install -m 0755 -o root -g root "$SRC/helper/avocontrol-helper" "$LIBEXEC/avocontrol-helper"
+sudo install -m 0755 -o root -g root "$SRC/helper/avocontrol-supergfx-sync" "$LIBEXEC/avocontrol-supergfx-sync"
 # supergfxd vor jedem Start an den echten GPU-Zustand angleichen
-sudo install -D -m 0644 "$SRC/data/supergfxd-g-helper-linux.conf" /etc/systemd/system/supergfxd.service.d/g-helper-linux.conf
+sudo install -D -m 0644 "$SRC/data/supergfxd-avocontrol.conf" /etc/systemd/system/supergfxd.service.d/avocontrol.conf
 # nvidia-fallback (akmod-nvidia) im Hybrid-Betrieb nicht nouveau laden lassen (blockiert Standard)
-sudo install -D -m 0644 "$SRC/data/nvidia-fallback-g-helper-linux.conf" /etc/systemd/system/nvidia-fallback.service.d/g-helper-linux.conf
+sudo install -D -m 0644 "$SRC/data/nvidia-fallback-avocontrol.conf" /etc/systemd/system/nvidia-fallback.service.d/avocontrol.conf
 sudo systemctl daemon-reload
 
-green "$(t "Starter /usr/local/bin/g-helper-linux" "Launcher /usr/local/bin/g-helper-linux")"
-sudo tee /usr/local/bin/g-helper-linux >/dev/null <<EOF
+green "$(t "Starter /usr/local/bin/avocontrol" "Launcher /usr/local/bin/avocontrol")"
+sudo tee /usr/local/bin/avocontrol >/dev/null <<EOF
 #!/bin/sh
 export PYTHONPATH="$PREFIX\${PYTHONPATH:+:\$PYTHONPATH}"
 # G-Helper selbst nur über Intel/Mesa zeichnen lassen – sonst hält die App die
@@ -73,16 +110,16 @@ export PYTHONPATH="$PREFIX\${PYTHONPATH:+:\$PYTHONPATH}"
 [ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 [ -f /usr/share/vulkan/icd.d/intel_icd.x86_64.json ] && export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json
 export __GLX_VENDOR_LIBRARY_NAME=mesa
-exec /usr/bin/python3 -m ghelper "\$@"
+exec /usr/bin/python3 -m avocontrol "\$@"
 EOF
-sudo chmod 0755 /usr/local/bin/g-helper-linux
+sudo chmod 0755 /usr/local/bin/avocontrol
 
 green "$(t "Polkit-Aktion und -Regel (kein Passwort für wheel)" "Polkit action and rule (no password for wheel)")"
-sudo install -m 0644 "$SRC/data/io.github.ghelper-linux.policy" /usr/share/polkit-1/actions/
-sudo install -m 0644 "$SRC/data/49-g-helper-linux.rules" /etc/polkit-1/rules.d/
+sudo install -m 0644 "$SRC/data/io.github.breitmann177.avocontrol.policy" /usr/share/polkit-1/actions/
+sudo install -m 0644 "$SRC/data/49-avocontrol.rules" /etc/polkit-1/rules.d/
 
 green "$(t "udev-Regel für ROG-/M4-Taste" "udev rule for the ROG/M4 key")"
-sudo install -m 0644 "$SRC/data/90-g-helper-linux.rules" /etc/udev/rules.d/
+sudo install -m 0644 "$SRC/data/90-avocontrol.rules" /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=input || true
 for c in /sys/class/drm/card[0-9]*; do              # nur die NVIDIA-Karte neu taggen
@@ -90,15 +127,15 @@ for c in /sys/class/drm/card[0-9]*; do              # nur die NVIDIA-Karte neu t
 done
 
 green "$(t "systemd-Dienst für das Ladelimit" "systemd service for the charge limit")"
-sudo install -m 0644 "$SRC/data/g-helper-linux-charge-limit.service" /etc/systemd/system/
-sudo install -d -m 0755 /etc/g-helper-linux
-if [[ ! -f /etc/g-helper-linux/charge_limit ]]; then
+sudo install -m 0644 "$SRC/data/avocontrol-charge-limit.service" /etc/systemd/system/
+sudo install -d -m 0755 /etc/avocontrol
+if [[ ! -f /etc/avocontrol/charge_limit ]]; then
     for b in /sys/class/power_supply/BAT*/charge_control_end_threshold; do
-        [[ -r $b ]] && sudo sh -c "cat '$b' > /etc/g-helper-linux/charge_limit" && break
+        [[ -r $b ]] && sudo sh -c "cat '$b' > /etc/avocontrol/charge_limit" && break
     done
 fi
 sudo systemctl daemon-reload
-sudo systemctl enable g-helper-linux-charge-limit.service
+sudo systemctl enable avocontrol-charge-limit.service
 
 green "$(t "asusd / supergfxd aktivieren" "Enabling asusd / supergfxd")"
 sudo systemctl enable --now asusd.service || warn "$(t "asusd konnte nicht gestartet werden" "asusd could not be started")"
@@ -121,15 +158,15 @@ green "$(t "Programme zeichnen über die Intel-Grafik (NVIDIA bleibt frei für E
 # Programme öffnen beim Start sonst über EGL/Vulkan auch die NVIDIA-Karte (Browser,
 # Terminal, …) und blockieren damit Eco. Der Generator setzt das beim Anmelden nur im
 # Hybrid-Betrieb; „Mit dedizierter Grafikkarte starten“ nutzt weiterhin NVIDIA.
-rm -f "$HOME/.config/environment.d/90-g-helper-linux.conf" \
-    "$HOME/.config/systemd/user-environment-generators/90-g-helper-linux"
-sudo install -D -m 0755 "$SRC/data/90-g-helper-linux-env" \
-    /etc/systemd/user-environment-generators/90-g-helper-linux
+rm -f "$HOME/.config/environment.d/90-avocontrol.conf" \
+    "$HOME/.config/systemd/user-environment-generators/90-avocontrol"
+sudo install -D -m 0755 "$SRC/data/90-avocontrol-env" \
+    /etc/systemd/user-environment-generators/90-avocontrol
 systemctl --user daemon-reload || warn "$(t "Grafikumgebung wird bei der nächsten Anmeldung geladen." "The graphics environment is loaded at the next login.")"
 
 green "$(t "Desktop-Eintrag und Icon" "Desktop entry and icon")"
-sudo install -m 0644 "$SRC/data/g-helper-linux.desktop" /usr/share/applications/
-sudo install -D -m 0644 "$SRC/data/g-helper-linux.svg" /usr/share/icons/hicolor/scalable/apps/g-helper-linux.svg
+sudo install -m 0644 "$SRC/data/io.github.breitmann177.Avocontrol.desktop" /usr/share/applications/
+sudo install -D -m 0644 "$SRC/data/io.github.breitmann177.Avocontrol.svg" /usr/share/icons/hicolor/scalable/apps/io.github.breitmann177.Avocontrol.svg
 sudo gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then
@@ -140,8 +177,8 @@ fi
 
 if systemctl is-active -q tuned-ppd || systemctl is-active -q power-profiles-daemon; then
     warn "$(t "tuned-ppd / power-profiles-daemon ist aktiv und kann Leistungsmodus/EPP überschreiben." "tuned-ppd / power-profiles-daemon is active and can override the performance mode/EPP.")"
-    warn "$(t "G-Helper übernimmt Profilwechsel von außen; bei Konflikten den Dienst stoppen." "G-Helper follows external profile changes; stop that service if it conflicts.")"
+    warn "$(t "Avocontrol übernimmt Profilwechsel von außen; bei Konflikten den Dienst stoppen." "Avocontrol follows external profile changes; stop that service if it conflicts.")"
 fi
 
-green "$(t "Fertig. Start mit:  g-helper-linux   (oder über das App-Menü 'G-Helper')" "Done. Start with:  g-helper-linux   (or from the app menu 'G-Helper')")"
+green "$(t "Fertig. Start mit:  avocontrol   (oder über das App-Menü 'Avocontrol')" "Done. Start with:  avocontrol   (or from the app menu 'Avocontrol')")"
 warn "$(t "Einmal ab- und wieder anmelden, damit Tray-Icon und ROG-Taste funktionieren." "Log out and back in once so the tray icon and ROG key work.")"

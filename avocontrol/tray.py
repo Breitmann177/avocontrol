@@ -138,7 +138,7 @@ class Tray:
     def _sni_prop(self, conn, sender, path, iface, prop):
         return {
             "Category": GLib.Variant("s", "Hardware"),
-            "Id": GLib.Variant("s", "g-helper-linux"),
+            "Id": GLib.Variant("s", "avocontrol"),
             "Title": GLib.Variant("s", self.title),
             "Status": GLib.Variant("s", "Active"),
             "WindowId": GLib.Variant("i", 0),

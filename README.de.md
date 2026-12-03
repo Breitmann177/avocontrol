@@ -1,9 +1,11 @@
-# G-Helper Linux
+# Avocontrol
+
+<p align="center"><img src="data/io.github.breitmann177.Avocontrol.svg" width="112" alt="Avocontrol"></p>
 
 [English](README.md) | **Deutsch**
 
 <p align="center">
-  <a href="https://github.com/Breitmann177/g-helper-linux/releases/latest/download/G-Helper-Linux.tar.gz"><img src="https://img.shields.io/badge/Linux-Download-333333" alt="Download für Linux"></a>
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Linux-Download-333333" alt="Download für Linux"></a>
 </p>
 
 Ein inoffizieller Linux-Nachbau von [G-Helper](https://github.com/seerge/g-helper) 0.291.0 für ASUS-Laptops unter Fedora (Wayland, GNOME oder KDE), geschrieben in Python 3 mit PyGObject, GTK4 und Libadwaita. Entwickelt auf einem ASUS ROG Zephyrus G16 GU606AP; zur Laufzeit erkennt das Programm die Hardware des jeweiligen Laptops und zeigt nur die Funktionen, die das Modell unterstützt.
@@ -38,7 +40,7 @@ Gedacht für ASUS-Laptops, die von den Kernel-Schnittstellen `asus-wmi` und `asu
 
 Für das GU606AP gibt es Voreinstellungen, u. a. Leise mit 80 W und eigener Lüfterkurve. Andere Modelle starten mit den Werkseinstellungen der Firmware.
 
-Bitte bei Kompatibilitätsmeldungen das Modell und die `[hw] …`-Zeile aus `g-helper-linux --no-apply` angeben. Meldungen über den [Issue-Tracker](https://github.com/Breitmann177/g-helper-linux/issues).
+Bitte bei Kompatibilitätsmeldungen das Modell und die `[hw] …`-Zeile aus `avocontrol --no-apply` angeben. Meldungen über den [Issue-Tracker](https://github.com/Breitmann177/avocontrol/issues).
 
 ## Voraussetzungen
 
@@ -51,18 +53,18 @@ Bitte bei Kompatibilitätsmeldungen das Modell und die `[hw] …`-Zeile aus `g-h
 Repository klonen (oder das Release-Archiv entpacken) und den Installer als normaler Nutzer starten; er fragt selbst nach `sudo`.
 
 ```bash
-git clone https://github.com/Breitmann177/g-helper-linux.git
-cd g-helper-linux
+git clone https://github.com/Breitmann177/avocontrol.git
+cd avocontrol
 ./install.sh
 ```
 
 Danach einmal ab- und wieder anmelden, damit Tray-Symbol und ROG-Taste funktionieren. Aktualisieren mit `git pull` und erneutem `./install.sh`.
 
-Der Installer kopiert das Programm nach `/opt/g-helper-linux` und den privilegierten Helfer nach `/usr/libexec/g-helper-linux` und installiert eine Polkit-Aktion und -Regel, udev-Regeln, einen Ladelimit-Dienst, ein supergfxd-Drop-in, einen Sitzungs-Umgebungsgenerator und einen Desktop-Eintrag. Die Polkit-Regel erlaubt **aktiven lokalen** Mitgliedern der Gruppe `wheel`, den Helfer ohne Passwort auszuführen; andere Nutzer müssen sich als Administrator authentifizieren.
+Der Installer kopiert das Programm nach `/opt/avocontrol` und den privilegierten Helfer nach `/usr/libexec/avocontrol` und installiert eine Polkit-Aktion und -Regel, udev-Regeln, einen Ladelimit-Dienst, ein supergfxd-Drop-in, einen Sitzungs-Umgebungsgenerator und einen Desktop-Eintrag. Die Polkit-Regel erlaubt **aktiven lokalen** Mitgliedern der Gruppe `wheel`, den Helfer ohne Passwort auszuführen; andere Nutzer müssen sich als Administrator authentifizieren.
 
 ## Bedienung
 
-G-Helper über das Anwendungsmenü oder mit `g-helper-linux` starten.
+Avocontrol über das Anwendungsmenü oder mit `avocontrol` starten.
 
 | Option | Verhalten |
 | --- | --- |
@@ -71,7 +73,7 @@ G-Helper über das Anwendungsmenü oder mit `g-helper-linux` starten.
 | `--extra` | Fenster „Extra-Einstellungen“ öffnen |
 | `--no-apply` | Testmodus: Oberfläche anzeigen, nichts an die Hardware schreiben |
 
-Vorschau aus einem Quell-Checkout: `python3 -m ghelper --no-apply`.
+Vorschau aus einem Quell-Checkout: `python3 -m avocontrol --no-apply`.
 
 ## Sprache
 
@@ -80,11 +82,11 @@ Die Oberfläche gibt es auf Deutsch und Englisch. Unter **Extra-Einstellungen �
 - **Automatisch (Systemsprache)** – die Voreinstellung. Deutsch für `de`, `de_DE`, `de_AT`, `de_CH` und andere deutsche Locales; Englisch für `en`, `en_US`, `en_GB` usw. Unbekannte, nicht unterstützte oder fehlende Locales (auch `C`/`POSIX`) führen zu Englisch. Maßgeblich ist die wirksame Locale aus `LC_ALL`, `LC_MESSAGES` oder `LANG`; eine `LANGUAGE`-Liste wird berücksichtigt.
 - **Deutsch** oder **English** – eine feste Wahl, die Vorrang vor der Systemsprache hat.
 
-Die Wahl wird in `~/.config/g-helper-linux/config.json` gespeichert (`"language": "auto" | "de" | "en"`) und bleibt nach einem Neustart erhalten. Da die Fenster einmalig aufgebaut werden, bietet G-Helper nach einer Änderung einen Neustart der App an. Technische Bezeichner wie GPU-Moduswerte, Hardware-Attribute und die Namen der Windows-Energiemodi werden nicht übersetzt; die Meldungen des Installers folgen der Systemsprache. Es gibt keinen Netzwerkzugriff und keinen Übersetzungsdienst.
+Die Wahl wird in `~/.config/avocontrol/config.json` gespeichert (`"language": "auto" | "de" | "en"`) und bleibt nach einem Neustart erhalten. Da die Fenster einmalig aufgebaut werden, bietet Avocontrol nach einer Änderung einen Neustart der App an. Technische Bezeichner wie GPU-Moduswerte, Hardware-Attribute und die Namen der Windows-Energiemodi werden nicht übersetzt; die Meldungen des Installers folgen der Systemsprache. Es gibt keinen Netzwerkzugriff und keinen Übersetzungsdienst.
 
 ## Konfiguration
 
-Einstellungen liegen pro Nutzer in `~/.config/g-helper-linux/config.json` und bleiben bei Aktualisierung oder Deinstallation erhalten. Ältere Konfigurationsdateien ohne Spracheintrag behalten alle Einstellungen und starten im automatischen Modus. Der privilegierte Helfer speichert nur das Ladelimit in `/etc/g-helper-linux/charge_limit`.
+Einstellungen liegen pro Nutzer in `~/.config/avocontrol/config.json` und bleiben bei Aktualisierung oder Deinstallation erhalten. Ältere Konfigurationsdateien ohne Spracheintrag behalten alle Einstellungen und starten im automatischen Modus. Der privilegierte Helfer speichert nur das Ladelimit in `/etc/avocontrol/charge_limit`.
 
 ## Hardware-Schnittstellen
 
@@ -110,13 +112,13 @@ Einstellungen liegen pro Nutzer in `~/.config/g-helper-linux/config.json` und bl
 
 ## Sicherheit und Datenschutz
 
-- Die Oberfläche läuft nie als root. Alle Hardware-Schreibzugriffe gehen über `/usr/libexec/g-helper-linux/ghelper-helper`. Er nimmt nur eine feste Liste von Operationen an, ermittelt alle sysfs-Pfade selbst und prüft jeden Wert gegen feste und von der Firmware gemeldete Bereiche. Fehlerhafte Anfragen werden ohne Traceback abgelehnt.
+- Die Oberfläche läuft nie als root. Alle Hardware-Schreibzugriffe gehen über `/usr/libexec/avocontrol/avocontrol-helper`. Er nimmt nur eine feste Liste von Operationen an, ermittelt alle sysfs-Pfade selbst und prüft jeden Wert gegen feste und von der Firmware gemeldete Bereiche. Fehlerhafte Anfragen werden ohne Traceback abgelehnt.
 - Der MUX (`gpu_mux_mode`) kann nicht direkt geschrieben werden; er wird nur über supergfxctl umgeschaltet.
 - Lüfterkurven werden geprüft: Temperaturen müssen steigen, PWM-Werte dürfen nicht fallen, und ab 85 °C muss der Lüfter mit mindestens 20 % laufen.
-- Firmware-Eco schaltet nicht um, solange Programme die NVIDIA-GPU belegen, NVIDIA die primäre Grafikkarte ist oder ein NVIDIA-Displayanschluss belegt ist. Der Helfer beendet keine Prozesse; G-Helper bittet darum, sie zu schließen oder Eco für den nächsten Neustart vorzumerken.
+- Firmware-Eco schaltet nicht um, solange Programme die NVIDIA-GPU belegen, NVIDIA die primäre Grafikkarte ist oder ein NVIDIA-Displayanschluss belegt ist. Der Helfer beendet keine Prozesse; Avocontrol bittet darum, sie zu schließen oder Eco für den nächsten Neustart vorzumerken.
 - Der Helfer kann nur `asusd`, `supergfxd`, `tuned`, `tuned-ppd` und `power-profiles-daemon` starten oder stoppen.
 - Eigene Tastenbefehle laufen ohne Shell (Aufteilung mit `shlex`) und als Nutzer, nicht als root.
-- G-Helper sendet keine Daten. Die Schaltfläche „Aktualisierungen“ führt lokal `asusctl info`, `supergfxctl -v` und `dnf check-update` aus.
+- Avocontrol sendet keine Daten. Die Schaltfläche „Aktualisierungen“ führt lokal `asusctl info`, `supergfxctl -v` und `dnf check-update` aus.
 
 ## Bekannte Grenzen
 
@@ -133,8 +135,8 @@ Folgende Beobachtungen stammen vom GU606AP mit Kernel 7.3.4 und asusctl 6.3.8.
 - Der Sitzungs-Umgebungsgenerator lässt normale Programme im Hybrid-Betrieb über Intel/Mesa zeichnen. Bereits laufende Programme übernehmen das erst nach einem Neustart.
 - GNOME zeigt OSD-Rückmeldungen als Benachrichtigungen, wenn keine Layer-Shell-Overlays verfügbar sind.
 - Das GNOME-Nachtlicht kann die Gammawerte überschreiben; die App setzt ihre Rampe regelmäßig neu. Software-Dimmen ist unter KDE nicht verfügbar.
-- Fedoras tuned-ppd kann Profil oder EPP beim Netzteilwechsel ändern; G-Helper übernimmt solche Profilwechsel von außen.
-- Eine Sprachänderung wird nach einem Neustart von G-Helper wirksam.
+- Fedoras tuned-ppd kann Profil oder EPP beim Netzteilwechsel ändern; Avocontrol übernimmt solche Profilwechsel von außen.
+- Eine Sprachänderung wird nach einem Neustart von Avocontrol wirksam.
 
 ## Optionales Cardwire-Backend
 
@@ -145,12 +147,12 @@ Vor dem Wechsel des Backends die GPU in Firmware-Standard verfügbar machen. Pak
 Nach dem Beenden der laufenden Tray-Instanz starten mit
 
 ```bash
-GHELPER_GPU_BACKEND=cardwire g-helper-linux
+AVOCONTROL_GPU_BACKEND=cardwire avocontrol
 ```
 
-Eco und Standard nutzen dann Cardwire Integrated und Hybrid. Ultimativ bleibt eine Firmware-Operation. Profile, Lüfter, Beleuchtung und Ladebegrenzung verwaltet weiterhin G-Helper.
+Eco und Standard nutzen dann Cardwire Integrated und Hybrid. Ultimativ bleibt eine Firmware-Operation. Profile, Lüfter, Beleuchtung und Ladebegrenzung verwaltet weiterhin Avocontrol.
 
-Zurück: in Cardwire Hybrid wählen, cardwired stoppen, temporären Dienst und D-Bus-Änderungen entfernen und die ursprünglichen GPU-Dienste wiederherstellen. G-Helper ohne die Backend-Variable starten und PCI-Erkennung, Treiberbindung und UVM prüfen.
+Zurück: in Cardwire Hybrid wählen, cardwired stoppen, temporären Dienst und D-Bus-Änderungen entfernen und die ursprünglichen GPU-Dienste wiederherstellen. Avocontrol ohne die Backend-Variable starten und PCI-Erkennung, Treiberbindung und UVM prüfen.
 
 ### Dokumentierter Live-Test
 
@@ -170,7 +172,7 @@ Drei Eco-Standard-Zyklen liefen durch, aber alle 24 Eco-Messwerte blieben bei D0
 
 ```bash
 python3 -m unittest discover -s tests -v   # ohne Hardwarezugriff, ohne root
-python3 -m ghelper --no-apply               # GUI-Testmodus, es wird nichts geschrieben
+python3 -m avocontrol --no-apply               # GUI-Testmodus, es wird nichts geschrieben
 ```
 
 Die Tests prüfen Locale-Erkennung und Englisch-Rückfall, manuelle Sprachwahl und deren Speicherung, die Vollständigkeit des deutsch-englischen Katalogs (einschließlich Platzhaltern und vergessener unübersetzter Texte), die Migration bestehender Konfigurationen sowie die Anfrage- und Wertprüfung des Helfers. Hardware-Umschaltungen (GPU-Modi, Lüfterkurven, Leistungsgrenzen) müssen manuell auf einem echten Gerät getestet werden.
@@ -178,20 +180,20 @@ Die Tests prüfen Locale-Erkennung und Englisch-Rückfall, manuelle Sprachwahl u
 | Pfad | Zweck |
 | --- | --- |
 | `install.sh`, `uninstall.sh` | Installation und Entfernung |
-| `helper/ghelper-helper` | Privilegierte Operationen, aufgerufen über pkexec |
-| `helper/ghelper-supergfx-sync` | Gleicht die supergfxd-Konfiguration an den Firmwarezustand an |
+| `helper/avocontrol-helper` | Privilegierte Operationen, aufgerufen über pkexec |
+| `helper/avocontrol-supergfx-sync` | Gleicht die supergfxd-Konfiguration an den Firmwarezustand an |
 | `data/` | Polkit, udev, systemd, Desktop-Eintrag und Symbol |
-| `ghelper/app.py` | Programmablauf, Fenster, Tray und Telemetrie |
-| `ghelper/controller.py` | Modi, GPU-Umschaltung, Bildschirm und Automatik |
-| `ghelper/config.py` | Einstellungen und Voreinstellungen |
-| `ghelper/i18n.py` | Spracherkennung und englischer Katalog (Deutsch ist die Quellsprache) |
-| `ghelper/hardware.py` | Hardware-Erkennung und Helfer-Warteschlange |
-| `ghelper/display.py`, `icc.py` | Bildschirmmodi, Gamma und Farbprofile |
-| `ghelper/tray.py`, `hotkeys.py` | Tray und evdev-Tastenkürzel |
-| `ghelper/ui_*.py`, `widgets.py`, `style.css` | Oberfläche |
+| `avocontrol/app.py` | Programmablauf, Fenster, Tray und Telemetrie |
+| `avocontrol/controller.py` | Modi, GPU-Umschaltung, Bildschirm und Automatik |
+| `avocontrol/config.py` | Einstellungen und Voreinstellungen |
+| `avocontrol/i18n.py` | Spracherkennung und englischer Katalog (Deutsch ist die Quellsprache) |
+| `avocontrol/hardware.py` | Hardware-Erkennung und Helfer-Warteschlange |
+| `avocontrol/display.py`, `icc.py` | Bildschirmmodi, Gamma und Farbprofile |
+| `avocontrol/tray.py`, `hotkeys.py` | Tray und evdev-Tastenkürzel |
+| `avocontrol/ui_*.py`, `widgets.py`, `style.css` | Oberfläche |
 | `tests/` | Automatisierte Tests |
 
-Neue sichtbare Texte werden auf Deutsch in `_("…")` (bzw. `N_("…")` für Tabellen) geschrieben und brauchen einen englischen Eintrag in `ghelper/i18n.py`; sonst schlagen die Tests fehl.
+Neue sichtbare Texte werden auf Deutsch in `_("…")` (bzw. `N_("…")` für Tabellen) geschrieben und brauchen einen englischen Eintrag in `avocontrol/i18n.py`; sonst schlagen die Tests fehl.
 
 ## Deinstallation
 
@@ -199,12 +201,12 @@ Neue sichtbare Texte werden auf Deutsch in `_("…")` (bzw. `N_("…")` für Tab
 ./uninstall.sh
 ```
 
-Entfernt Programmdateien, Helfer, Polkit-, udev- und systemd-Dateien sowie den Autostart-Eintrag. Die Einstellungen in `~/.config/g-helper-linux/` bleiben erhalten.
+Entfernt Programmdateien, Helfer, Polkit-, udev- und systemd-Dateien sowie den Autostart-Eintrag. Die Einstellungen in `~/.config/avocontrol/` bleiben erhalten.
 
 ## Herkunft und Lizenz
 
 Layout, Farben, Bedienelemente, Diagrammfarben, deutsche Texte und Symbole stammen ursprünglich aus seerge/G-Helper. Siehe das [Upstream-Projekt](https://github.com/seerge/g-helper).
 
-Die im Upstream enthaltenen Icons8-Grafiken behalten ihre Namensnennung. Siehe `ghelper/icons/LICENSE-ICONS.txt` und [Icons8](https://icons8.com).
+Die im Upstream enthaltenen Icons8-Grafiken behalten ihre Namensnennung. Siehe `avocontrol/icons/LICENSE-ICONS.txt` und [Icons8](https://icons8.com).
 
 Copyright (C) 2026 Breitmann177. Basiert auf G-Helper, Copyright seerge und Mitwirkende. Lizenziert unter GPL-3.0; siehe [LICENSE](LICENSE). Die Linux-Anwendung ist eine Neuimplementierung in Python/GTK4.

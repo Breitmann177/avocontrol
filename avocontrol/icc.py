@@ -74,7 +74,7 @@ def display_profile(name, prims, gamma=2.2):
     m = _rgb_to_xyz_d50(prims)
     tags = [
         (b"desc", _desc(name)),
-        (b"cprt", _text("No copyright, use freely (G-Helper Linux)")),
+        (b"cprt", _text("No copyright, use freely (Avocontrol)")),
         (b"wtpt", _xyz_tag(D50)),
         (b"rXYZ", _xyz_tag((m[0][0], m[1][0], m[2][0]))),
         (b"gXYZ", _xyz_tag((m[0][1], m[1][1], m[2][1]))),

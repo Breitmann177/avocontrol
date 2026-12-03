@@ -29,7 +29,7 @@ def gpu_label(mode):
     return _(GPU_LABELS.get(mode, "–")) if mode in GPU_LABELS else str(mode)
 
 
-AUTOSTART = Path.home() / ".config/autostart/g-helper-linux.desktop"
+AUTOSTART = Path.home() / ".config/autostart/avocontrol.desktop"
 
 
 class Controller:
@@ -44,7 +44,7 @@ class Controller:
               f" · dGPU {'yes' if self.caps['dgpu'] else 'no'} · RGB {'yes' if self.caps['aura'] else 'no'}")
         self.listeners = []
         self.gpu_hw = None              # tatsächlicher GPU-Modus
-        self.cardwire = os.environ.get("GHELPER_GPU_BACKEND") == "cardwire"
+        self.cardwire = os.environ.get("AVOCONTROL_GPU_BACKEND") == "cardwire"
         self.cardwire_power = None
         # NVIDIA-Treiber per Kernel-Parameter gesperrt (oder NVIDIA-Karte da, aber Treiber fehlt)
         # → nur Eco ist sicher. AMD-dGPU oder Eco-Modus (Karte vom Bus) sind davon nicht betroffen.
@@ -368,7 +368,7 @@ class Controller:
             return
         self.cfg["eco_after_reboot"] = boot
         self.emit("gpu", self.gpu_hw)
-        self.ask_reboot(_("Eco ist vorgemerkt. G-Helper versucht den Wechsel beim ersten Start nach dem Neustart erneut."))
+        self.ask_reboot(_("Eco ist vorgemerkt. Avocontrol versucht den Wechsel beim ersten Start nach dem Neustart erneut."))
 
     def _apply_eco_after_reboot(self):
         scheduled = self.cfg["eco_after_reboot"]
@@ -675,8 +675,8 @@ class Controller:
         if enabled:
             AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
             AUTOSTART.write_text(
-                "[Desktop Entry]\nType=Application\nName=G-Helper\nExec=g-helper-linux --hidden\n"
-                "Icon=g-helper-linux\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=3\n"
+                "[Desktop Entry]\nType=Application\nName=Avocontrol\nExec=avocontrol --hidden\n"
+                "Icon=io.github.breitmann177.Avocontrol\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=3\n"
                 "NoDisplay=false\nTerminal=false\n")
         elif AUTOSTART.exists():
             AUTOSTART.unlink()

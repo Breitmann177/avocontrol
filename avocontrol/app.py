@@ -53,7 +53,7 @@ class GHelperApp(Adw.Application):
         opts = cmdline.get_options_dict().end().unpack()
         if self.window is None:
             if Gdk.Display.get_default() is None:
-                print(_("G-Helper benötigt eine erreichbare grafische Sitzung."), file=sys.stderr)
+                print(_("Avocontrol benötigt eine erreichbare grafische Sitzung."), file=sys.stderr)
                 return 1
             self._setup(dry_run=bool(opts.get("no-apply")) or bool(opts.get("screenshot")))
             if not opts.get("hidden") or opts.get("screenshot"):
@@ -89,8 +89,8 @@ class GHelperApp(Adw.Application):
         ctl.ask_restart_app = self.ask_restart_app
 
         win = Adw.ApplicationWindow(application=self, resizable=False)
-        win.add_css_class("ghelper")
-        win.set_title(f"G-Helper - {hw.model_title()}")
+        win.add_css_class("avocontrol")
+        win.set_title(f"Avocontrol - {hw.model_title()}")
         win.connect("close-request", self._on_close)
         self.window = win
 
@@ -106,7 +106,7 @@ class GHelperApp(Adw.Application):
         self.hotkeys = Hotkeys(lambda: self.cfg["keybinds"], self.on_hotkey)
 
         icon_path = str(HERE / "icons" / "tray")
-        self.tray = Tray("g-helper-linux", icon_path, "G-Helper", self.toggle_window, self._tray_items)
+        self.tray = Tray("avocontrol", icon_path, "Avocontrol", self.toggle_window, self._tray_items)
         ctl.connect(self._on_event)
 
         ctl.startup(apply=not dry_run)
@@ -145,7 +145,7 @@ class GHelperApp(Adw.Application):
         """Wie G-Helper: Button „Lüfter + Leistung“ öffnet/schließt das Fenster „Lüfter und Leistung“."""
         if self.fans_window is None:
             w = Adw.Window(title=_("Lüfter und Leistung - {cpu}").format(cpu=hw.cpu_name()), resizable=False)
-            w.add_css_class("ghelper")
+            w.add_css_class("avocontrol")
             box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             box.add_css_class("gh-root")
             box.append(self._header(w.get_title()))
@@ -167,7 +167,7 @@ class GHelperApp(Adw.Application):
 
     # ---------------------------------------------------------- Rückmeldungen
     def toast(self, msg):
-        print("[G-Helper]", msg, file=sys.stderr)
+        print("[Avocontrol]", msg, file=sys.stderr)
         t = Adw.Toast(title=GLib.markup_escape_text(msg), timeout=4)
         self.toasts.add_toast(t)
 
@@ -231,9 +231,9 @@ class GHelperApp(Adw.Application):
     def ask_restart_app(self):
         """Language change: widgets are built once, so a restart shows the new texts everywhere."""
         dlg = Adw.AlertDialog(heading=_("Sprache geändert"),
-                              body=_("G-Helper muss neu gestartet werden, damit die neue Sprache überall angezeigt wird."))
+                              body=_("Avocontrol muss neu gestartet werden, damit die neue Sprache überall angezeigt wird."))
         dlg.add_response("later", _("Später"))
-        dlg.add_response("restart", _("Jetzt neu starten (G-Helper)"))
+        dlg.add_response("restart", _("Jetzt neu starten (Avocontrol)"))
         dlg.set_response_appearance("restart", Adw.ResponseAppearance.SUGGESTED)
         dlg.set_default_response("restart")
         dlg.set_close_response("later")
@@ -248,7 +248,7 @@ class GHelperApp(Adw.Application):
     def restart_app(self):
         """Replace the running process with a fresh instance (same interpreter and options)."""
         self.cfg.save()
-        args = [sys.executable, "-m", "ghelper"]
+        args = [sys.executable, "-m", "avocontrol"]
         if not self.window.get_visible():
             args.append("--hidden")
         try:
@@ -270,7 +270,7 @@ class GHelperApp(Adw.Application):
         if not self.ctl:
             return []
         cur = self.cfg["current_mode"]
-        items = [{"id": 1, "label": _("G-Helper öffnen"), "action": lambda: self.toggle_window(force_show=True)},
+        items = [{"id": 1, "label": _("Avocontrol öffnen"), "action": lambda: self.toggle_window(force_show=True)},
                  {"id": 2, "type": "separator"}]
         nid = 10
         for mid in self.cfg["mode_order"]:

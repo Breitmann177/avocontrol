@@ -3,7 +3,7 @@ Hardware-Abstraktion für ASUS-Laptops (ROG/TUF/Zenbook/Vivobook) unter Linux.
 Alles wird zur Laufzeit erkannt: Intel/AMD, NVIDIA/AMD/keine dGPU, 1–3 Lüfter, RGB oder nicht.
 
 Lesen (ohne root):  sysfs/hwmon, power_supply, platform-profile, asus-armoury
-Schreiben (root):   über den Polkit-Helfer /usr/libexec/g-helper-linux/ghelper-helper
+Schreiben (root):   über den Polkit-Helfer /usr/libexec/avocontrol/avocontrol-helper
 Nutzer-Daemons:     asusctl (asusd, D-Bus) und supergfxctl (supergfxd, D-Bus)
 """
 import glob
@@ -23,7 +23,7 @@ from .i18n import _
 
 ARMOURY = Path("/sys/class/firmware-attributes/asus-armoury/attributes")
 NB_WMI = Path("/sys/devices/platform/asus-nb-wmi")
-HELPER_INSTALLED = Path("/usr/libexec/g-helper-linux/ghelper-helper")
+HELPER_INSTALLED = Path("/usr/libexec/avocontrol/avocontrol-helper")
 
 FAN_INDEX = {"cpu": 1, "gpu": 2, "mid": 3}
 

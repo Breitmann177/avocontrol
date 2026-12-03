@@ -12,10 +12,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ghelper import i18n  # noqa: E402
+from avocontrol import i18n  # noqa: E402
 
-PKG = ROOT / "ghelper"
-HELPER = ROOT / "helper" / "ghelper-helper"
+PKG = ROOT / "avocontrol"
+HELPER = ROOT / "helper" / "avocontrol-helper"
 
 
 def literal_calls(path, names):
@@ -93,7 +93,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(wrong, [])
 
     def test_value_tables_are_translated(self):
-        from ghelper.config import HYSTERESIS
+        from avocontrol.config import HYSTERESIS
         values = list(HYSTERESIS) + ["Aus", "Dunkel", "Mittel", "Hell"]
         self.assertEqual([v for v in values if v not in i18n.EN], [])
 
@@ -130,7 +130,7 @@ class Catalog(unittest.TestCase):
 
 class LanguageSwitch(unittest.TestCase):
     def _ctl(self, stored):
-        from ghelper import controller
+        from avocontrol import controller
         fake = mock.Mock()
         data = {"language": stored}
         fake.cfg.__getitem__ = lambda _s, k: data[k]
@@ -156,7 +156,7 @@ class Persistence(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
                 import importlib
-                import ghelper.config as config
+                import avocontrol.config as config
                 config = importlib.reload(config)
                 self.assertEqual(config.stored_language(), "auto")      # no file yet
                 cfg = config.Config()
@@ -171,12 +171,12 @@ class Persistence(unittest.TestCase):
 
     def test_old_config_without_language_keeps_settings(self):
         with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp) / "g-helper-linux"
+            d = Path(tmp) / "avocontrol"
             d.mkdir()
             (d / "config.json").write_text('{"current_mode": "turbo", "dim": 70, "kbd": {"color": "zzz"}}')
             with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
                 import importlib
-                import ghelper.config as config
+                import avocontrol.config as config
                 config = importlib.reload(config)
                 cfg = config.Config()
                 self.assertEqual(cfg["current_mode"], "turbo")
@@ -186,12 +186,12 @@ class Persistence(unittest.TestCase):
 
     def test_invalid_language_value_is_reset_to_auto(self):
         with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp) / "g-helper-linux"
+            d = Path(tmp) / "avocontrol"
             d.mkdir()
             (d / "config.json").write_text('{"language": "fr"}')
             with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp}):
                 import importlib
-                import ghelper.config as config
+                import avocontrol.config as config
                 config = importlib.reload(config)
                 self.assertEqual(config.stored_language(), "auto")
                 self.assertEqual(config.Config()["language"], "auto")
@@ -199,7 +199,7 @@ class Persistence(unittest.TestCase):
 
 class ModeNames(unittest.TestCase):
     def _name(self, stored):
-        from ghelper import controller
+        from avocontrol import controller
         fake = mock.Mock()
         fake.cfg.mode_by_id.return_value = {"name": stored}
         fake.cfg.__getitem__ = lambda _s, _k: "quiet"

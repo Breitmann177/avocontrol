@@ -1,9 +1,11 @@
-# G-Helper Linux
+# Avocontrol
+
+<p align="center"><img src="data/io.github.breitmann177.Avocontrol.svg" width="112" alt="Avocontrol"></p>
 
 **English** | [Deutsch](README.de.md)
 
 <p align="center">
-  <a href="https://github.com/Breitmann177/g-helper-linux/releases/latest/download/G-Helper-Linux.tar.gz"><img src="https://img.shields.io/badge/Linux-Download-333333" alt="Download for Linux"></a>
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Linux-Download-333333" alt="Download for Linux"></a>
 </p>
 
 An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops on Fedora (Wayland, GNOME or KDE), written in Python 3 with PyGObject, GTK4 and Libadwaita. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports.
@@ -38,7 +40,7 @@ ASUS laptops supported by the kernel's `asus-wmi` and `asus-armoury` interfaces 
 
 The GU606AP has preset profiles, including Silent at 80 W with a custom fan curve. Other models start with the firmware defaults.
 
-When reporting compatibility, include the model and the `[hw] …` line printed by `g-helper-linux --no-apply`. Reports can be filed in the [issue tracker](https://github.com/Breitmann177/g-helper-linux/issues).
+When reporting compatibility, include the model and the `[hw] …` line printed by `avocontrol --no-apply`. Reports can be filed in the [issue tracker](https://github.com/Breitmann177/avocontrol/issues).
 
 ## Requirements
 
@@ -51,18 +53,18 @@ When reporting compatibility, include the model and the `[hw] …` line printed 
 Clone the repository (or extract the release archive) and run the installer as a normal user; it asks for `sudo` itself.
 
 ```bash
-git clone https://github.com/Breitmann177/g-helper-linux.git
-cd g-helper-linux
+git clone https://github.com/Breitmann177/avocontrol.git
+cd avocontrol
 ./install.sh
 ```
 
 Log out and back in once so the tray icon and the ROG key work. To update, run `git pull` and `./install.sh` again.
 
-The installer copies the application to `/opt/g-helper-linux`, the privileged helper to `/usr/libexec/g-helper-linux`, and installs a Polkit action and rule, udev rules, a charge-limit service, a supergfxd drop-in, a session environment generator and a desktop entry. The Polkit rule lets **active local** members of the `wheel` group run the helper without a password; other users are asked for administrator authentication.
+The installer copies the application to `/opt/avocontrol`, the privileged helper to `/usr/libexec/avocontrol`, and installs a Polkit action and rule, udev rules, a charge-limit service, a supergfxd drop-in, a session environment generator and a desktop entry. The Polkit rule lets **active local** members of the `wheel` group run the helper without a password; other users are asked for administrator authentication.
 
 ## Usage
 
-Start G-Helper from the application menu or with `g-helper-linux`.
+Start Avocontrol from the application menu or with `avocontrol`.
 
 | Option | Behavior |
 | --- | --- |
@@ -71,7 +73,7 @@ Start G-Helper from the application menu or with `g-helper-linux`.
 | `--extra` | Open the Extra settings window |
 | `--no-apply` | Test mode: show the interface without writing anything to the hardware |
 
-For a preview from a source checkout, run `python3 -m ghelper --no-apply`.
+For a preview from a source checkout, run `python3 -m avocontrol --no-apply`.
 
 ## Language
 
@@ -80,11 +82,11 @@ The interface is available in German and English. In **Extra settings → Other 
 - **Automatic (system language)** – the default. German is used for `de`, `de_DE`, `de_AT`, `de_CH` and other German locales; English for `en`, `en_US`, `en_GB` and so on. Unknown, unsupported or missing locales (including `C`/`POSIX`) fall back to English. The effective locale is taken from `LC_ALL`, `LC_MESSAGES` or `LANG`, and a `LANGUAGE` list is respected.
 - **Deutsch** or **English** – an explicit choice that overrides the system language.
 
-The choice is stored in `~/.config/g-helper-linux/config.json` (`"language": "auto" | "de" | "en"`) and survives restarts. Because the windows are built once, G-Helper offers to restart itself after a change. Technical identifiers such as GPU mode values, hardware attributes and Windows power-mode names are not translated; the installer messages follow the system language. No network access or translation service is used.
+The choice is stored in `~/.config/avocontrol/config.json` (`"language": "auto" | "de" | "en"`) and survives restarts. Because the windows are built once, Avocontrol offers to restart itself after a change. Technical identifiers such as GPU mode values, hardware attributes and Windows power-mode names are not translated; the installer messages follow the system language. No network access or translation service is used.
 
 ## Configuration
 
-Settings are stored per user in `~/.config/g-helper-linux/config.json` and are kept when the application is updated or removed. Older configuration files without a language entry keep all their settings and start in automatic mode. The privileged helper stores only the charge limit in `/etc/g-helper-linux/charge_limit`.
+Settings are stored per user in `~/.config/avocontrol/config.json` and are kept when the application is updated or removed. Older configuration files without a language entry keep all their settings and start in automatic mode. The privileged helper stores only the charge limit in `/etc/avocontrol/charge_limit`.
 
 ## Hardware interfaces
 
@@ -110,13 +112,13 @@ Settings are stored per user in `~/.config/g-helper-linux/config.json` and are k
 
 ## Safety and privacy
 
-- The GUI never runs as root. All hardware writes go through `/usr/libexec/g-helper-linux/ghelper-helper`, which accepts only a fixed list of operations, determines all sysfs paths itself and checks every value against fixed and firmware-reported ranges. Malformed requests are rejected without a traceback.
+- The GUI never runs as root. All hardware writes go through `/usr/libexec/avocontrol/avocontrol-helper`, which accepts only a fixed list of operations, determines all sysfs paths itself and checks every value against fixed and firmware-reported ranges. Malformed requests are rejected without a traceback.
 - The MUX (`gpu_mux_mode`) cannot be written directly; it is only switched through supergfxctl.
 - Fan curves are validated: temperatures must increase, PWM values must not decrease, and at 85 °C or above the fan must run at least at 20%.
-- Firmware Eco refuses to switch while programs hold the NVIDIA GPU, while NVIDIA is the primary GPU or while an NVIDIA display output is in use. The helper does not kill processes; G-Helper asks you to close them or to schedule Eco for the next restart.
+- Firmware Eco refuses to switch while programs hold the NVIDIA GPU, while NVIDIA is the primary GPU or while an NVIDIA display output is in use. The helper does not kill processes; Avocontrol asks you to close them or to schedule Eco for the next restart.
 - The helper can start or stop only `asusd`, `supergfxd`, `tuned`, `tuned-ppd` and `power-profiles-daemon`.
 - Custom key commands are executed without a shell (split with `shlex`), as the user, not as root.
-- G-Helper sends no data anywhere. The Updates button runs `asusctl info`, `supergfxctl -v` and `dnf check-update` locally.
+- Avocontrol sends no data anywhere. The Updates button runs `asusctl info`, `supergfxctl -v` and `dnf check-update` locally.
 
 ## Known limitations
 
@@ -133,8 +135,8 @@ The following observations were recorded on the GU606AP with kernel 7.3.4 and as
 - The session environment generator selects Intel/Mesa for ordinary application launches in Hybrid mode. Processes that are already running need to be restarted to inherit those settings.
 - GNOME shows OSD feedback as notifications when layer-shell overlays are unavailable.
 - GNOME Night Light can overwrite gamma settings; the application reapplies its ramp periodically. Software dimming is unavailable on KDE.
-- Fedora's tuned-ppd may change the profile or EPP on AC-power changes; G-Helper follows such external profile changes.
-- A language change takes effect after G-Helper restarts.
+- Fedora's tuned-ppd may change the profile or EPP on AC-power changes; Avocontrol follows such external profile changes.
+- A language change takes effect after Avocontrol restarts.
 
 ## Optional Cardwire backend
 
@@ -145,12 +147,12 @@ Before switching backends, make the GPU available in firmware Standard. Check pa
 After closing the existing tray instance, launch
 
 ```bash
-GHELPER_GPU_BACKEND=cardwire g-helper-linux
+AVOCONTROL_GPU_BACKEND=cardwire avocontrol
 ```
 
-Eco and Standard then use Cardwire Integrated and Hybrid. Ultimate remains a firmware operation. Profiles, fans, lighting and charge limits remain managed by G-Helper.
+Eco and Standard then use Cardwire Integrated and Hybrid. Ultimate remains a firmware operation. Profiles, fans, lighting and charge limits remain managed by Avocontrol.
 
-To return, select Hybrid in Cardwire, stop cardwired, remove the temporary service and D-Bus changes, and restore the original GPU services. Start G-Helper without the backend variable and verify PCI detection, driver binding and UVM.
+To return, select Hybrid in Cardwire, stop cardwired, remove the temporary service and D-Bus changes, and restore the original GPU services. Start Avocontrol without the backend variable and verify PCI detection, driver binding and UVM.
 
 ### Recorded live test
 
@@ -170,7 +172,7 @@ Three Eco–Standard cycles completed, but all 24 Eco samples remained at D0, so
 
 ```bash
 python3 -m unittest discover -s tests -v   # no hardware access, no root
-python3 -m ghelper --no-apply               # GUI test mode, nothing is written
+python3 -m avocontrol --no-apply               # GUI test mode, nothing is written
 ```
 
 The tests cover locale detection and fallback, manual language choice and persistence, the completeness of the German/English catalog (including placeholders and leftover untranslated strings), configuration migration, and the helper's request and value validation. Hardware switching (GPU modes, fan curves, power limits) has to be tested manually on a real device.
@@ -178,20 +180,20 @@ The tests cover locale detection and fallback, manual language choice and persis
 | Path | Purpose |
 | --- | --- |
 | `install.sh`, `uninstall.sh` | Installation and removal |
-| `helper/ghelper-helper` | Privileged operations invoked through pkexec |
-| `helper/ghelper-supergfx-sync` | Aligns the supergfxd configuration with the firmware state |
+| `helper/avocontrol-helper` | Privileged operations invoked through pkexec |
+| `helper/avocontrol-supergfx-sync` | Aligns the supergfxd configuration with the firmware state |
 | `data/` | Polkit, udev, systemd, desktop entry and icon |
-| `ghelper/app.py` | Application lifecycle, windows, tray and telemetry |
-| `ghelper/controller.py` | Modes, GPU switching, display and automation |
-| `ghelper/config.py` | Settings and presets |
-| `ghelper/i18n.py` | Language detection and the English catalog (German is the source language) |
-| `ghelper/hardware.py` | Hardware detection and helper queue |
-| `ghelper/display.py`, `icc.py` | Display modes, gamma and color profiles |
-| `ghelper/tray.py`, `hotkeys.py` | Tray and evdev hotkeys |
-| `ghelper/ui_*.py`, `widgets.py`, `style.css` | Interface |
+| `avocontrol/app.py` | Application lifecycle, windows, tray and telemetry |
+| `avocontrol/controller.py` | Modes, GPU switching, display and automation |
+| `avocontrol/config.py` | Settings and presets |
+| `avocontrol/i18n.py` | Language detection and the English catalog (German is the source language) |
+| `avocontrol/hardware.py` | Hardware detection and helper queue |
+| `avocontrol/display.py`, `icc.py` | Display modes, gamma and color profiles |
+| `avocontrol/tray.py`, `hotkeys.py` | Tray and evdev hotkeys |
+| `avocontrol/ui_*.py`, `widgets.py`, `style.css` | Interface |
 | `tests/` | Automated tests |
 
-New user-visible text is written in German inside `_("…")` (or `N_("…")` for tables) and needs an English entry in `ghelper/i18n.py`; the tests fail otherwise.
+New user-visible text is written in German inside `_("…")` (or `N_("…")` for tables) and needs an English entry in `avocontrol/i18n.py`; the tests fail otherwise.
 
 ## Uninstallation
 
@@ -199,12 +201,12 @@ New user-visible text is written in German inside `_("…")` (or `N_("…")` for
 ./uninstall.sh
 ```
 
-This removes the program files, helper, Polkit, udev and systemd files and the autostart entry. Your settings in `~/.config/g-helper-linux/` are kept.
+This removes the program files, helper, Polkit, udev and systemd files and the autostart entry. Your settings in `~/.config/avocontrol/` are kept.
 
 ## Attribution and license
 
 The original layout, colors, controls, chart colors, German strings and icons derive from seerge/G-Helper. See the [upstream project](https://github.com/seerge/g-helper).
 
-Icons8 assets included upstream retain their attribution. See `ghelper/icons/LICENSE-ICONS.txt` and [Icons8](https://icons8.com).
+Icons8 assets included upstream retain their attribution. See `avocontrol/icons/LICENSE-ICONS.txt` and [Icons8](https://icons8.com).
 
 Copyright (C) 2026 Breitmann177. Based on G-Helper, copyright seerge and contributors. Licensed under GPL-3.0; see [LICENSE](LICENSE). The Linux application is a Python/GTK4 reimplementation.

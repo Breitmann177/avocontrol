@@ -1,4 +1,4 @@
-# G-Helper Linux – notes for contributors and coding agents
+# Avocontrol – notes for contributors and coding agents
 
 - Reference system: ASUS ROG Zephyrus G16 (GU606AP) with Intel iGPU and RTX 5070 on Fedora, GNOME, Wayland.
 - Firmware Eco uses the ASUS dGPU switch only with a confirmed hybrid MUX. Success requires firmware value 1 and the NVIDIA GPU being gone from the PCI bus. Open GPU device files, NVIDIA as primary GPU or a used NVIDIA display output block the switch. The helper sends no signals to processes and performs no broad PCI removal; after a failure it tries to restore the previous state.
@@ -6,4 +6,4 @@
 - The udev rule that hides the NVIDIA card from Mutter only applies in hybrid MUX mode (display/MUX safety). The fan safety limit (at least 20% from 85 °C) in the helper must stay. Opening the app does not trigger an automatic GPU switch.
 - A model loaded by a local LLM server (for example Ollama) can keep the GPU busy and block Eco even when no request is running; unload it before switching.
 - Live hardware tests need a safe moment for GPU switching and the installed, root-owned helper. Never run the helper from a user-writable source checkout.
-- User-visible text: German source strings in `_()` / `N_()`, English in `ghelper/i18n.py`; helper messages in the `EN` table of `helper/ghelper-helper`. Run `python3 -m unittest discover -s tests` before committing.
+- User-visible text: German source strings in `_()` / `N_()`, English in `avocontrol/i18n.py`; helper messages in the `EN` table of `helper/avocontrol-helper`. Run `python3 -m unittest discover -s tests` before committing.

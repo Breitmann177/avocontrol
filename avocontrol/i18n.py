@@ -95,7 +95,7 @@ EN = {
     "Mit geöffnetem Extra-Fenster starten": "Start with the Extra window open",
     "Fenster als PNG speichern und beenden (Debug)": "Save the windows as PNG and quit (debug)",
     "DATEI": "FILE",
-    "G-Helper benötigt eine erreichbare grafische Sitzung.": "G-Helper needs a reachable graphical session.",
+    "Avocontrol benötigt eine erreichbare grafische Sitzung.": "Avocontrol needs a reachable graphical session.",
     "Lüfter und Leistung - {cpu}": "Fans and Power - {cpu}",
     "Neustart erforderlich": "Restart required",
     "Später": "Later",
@@ -110,7 +110,7 @@ EN = {
     "Nach Neustart": "After restart",
     "Abmelden erforderlich": "Log out required",
     "Jetzt abmelden": "Log out now",
-    "G-Helper öffnen": "Open G-Helper",
+    "Avocontrol öffnen": "Open Avocontrol",
     "Eco": "Eco",
     "Standard": "Standard",
     "Optimiert": "Optimized",
@@ -120,9 +120,9 @@ EN = {
     "Mikrofon stummschalten": "Mute microphone",
     "Befehl konnte nicht gestartet werden: {error}": "Command could not be started: {error}",
     "Sprache geändert": "Language changed",
-    "G-Helper muss neu gestartet werden, damit die neue Sprache überall angezeigt wird.":
-        "G-Helper needs to restart to show the new language everywhere.",
-    "Jetzt neu starten (G-Helper)": "Restart G-Helper now",
+    "Avocontrol muss neu gestartet werden, damit die neue Sprache überall angezeigt wird.":
+        "Avocontrol needs to restart to show the new language everywhere.",
+    "Jetzt neu starten (Avocontrol)": "Restart Avocontrol now",
 
     # --- controller.py -------------------------------------------------------
     "Nur iGPU": "iGPU only",
@@ -147,8 +147,8 @@ EN = {
         "The NVIDIA driver is blocked by a kernel parameter (module_blacklist) – only Eco is possible.",
     "NVIDIA-Treiber ist nicht geladen.": "The NVIDIA driver is not loaded.",
     "Eco konnte nicht für den Neustart vorgemerkt werden.": "Eco could not be scheduled for the restart.",
-    "Eco ist vorgemerkt. G-Helper versucht den Wechsel beim ersten Start nach dem Neustart erneut.":
-        "Eco is scheduled. G-Helper will retry the switch the first time it starts after the restart.",
+    "Eco ist vorgemerkt. Avocontrol versucht den Wechsel beim ersten Start nach dem Neustart erneut.":
+        "Eco is scheduled. Avocontrol will retry the switch the first time it starts after the restart.",
     "GPU-Umschaltung läuft bereits …": "A GPU switch is already in progress …",
     "[dry-run] GPU → {target}": "[dry-run] GPU → {target}",
     "GPU-Umschaltung auf „{target}“ hat nach {seconds} s nicht reagiert und wurde abgebrochen.":
@@ -317,7 +317,7 @@ EN = {
     "Bildschirm umschalten": "Switch display",
     "Bildschirm sperren": "Lock screen",
     "FN Sperre umschalten": "Toggle FN lock",
-    "G-Helper Fenster öffnen": "Open G-Helper window",
+    "Avocontrol Fenster öffnen": "Open Avocontrol window",
     "Benutzerdefiniert": "Custom",
     "Extra-Einstellungen": "Extra settings",
     "Tastenbelegung": "Key bindings",

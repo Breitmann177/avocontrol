@@ -1,4 +1,4 @@
-"""Persistente Einstellungen (~/.config/g-helper-linux/config.json)."""
+"""Persistente Einstellungen (~/.config/avocontrol/config.json)."""
 import copy
 import json
 import os
@@ -7,12 +7,18 @@ from pathlib import Path
 
 from .i18n import CHOICES as LANGUAGE_CHOICES
 
-APP_ID = "io.github.ghelper_linux"
-APP_NAME = "G-Helper"
+APP_ID = "io.github.breitmann177.Avocontrol"
+APP_NAME = "Avocontrol"
 VERSION = "0.291.0"
 
-CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "g-helper-linux"
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "avocontrol"
 CONFIG_FILE = CONFIG_DIR / "config.json"
+# Vor der Umbenennung hieß das Programm „G-Helper Linux“: dessen Einstellungen beim ersten Start übernehmen.
+LEGACY_CONFIG_FILE = CONFIG_DIR.parent / "g-helper-linux" / "config.json"
+
+
+def _source_file():
+    return CONFIG_FILE if CONFIG_FILE.exists() or not LEGACY_CONFIG_FILE.exists() else LEGACY_CONFIG_FILE
 
 # Skala der Lüfterkurven-Diagramme (G-Helper zeigt % der Maximaldrehzahl als RPM)
 FAN_MAX_RPM = {"cpu": 6400, "gpu": 6400, "mid": 10000}
@@ -150,9 +156,12 @@ class Config:
 
     def load(self):
         try:
-            with open(CONFIG_FILE) as f:
+            source = _source_file()
+            with open(source) as f:
                 stored = json.load(f)
             _merge(self.data, stored)
+            if source != CONFIG_FILE:
+                self.save()
         except FileNotFoundError:
             self.save()
         except (OSError, json.JSONDecodeError) as e:
@@ -223,7 +232,7 @@ class Config:
 def stored_language():
     """Language preference from config.json without creating the file (used before the UI exists)."""
     try:
-        with open(CONFIG_FILE) as f:
+        with open(_source_file()) as f:
             value = json.load(f).get("language", "auto")
     except (OSError, ValueError, AttributeError):
         return "auto"

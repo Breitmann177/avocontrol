@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Remove G-Helper Linux (settings in ~/.config/g-helper-linux are kept)
+# Remove Avocontrol (settings in ~/.config/avocontrol are kept)
 set -euo pipefail
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) GH_DE=1 ;; *) GH_DE=0 ;; esac
-sudo systemctl disable g-helper-linux-charge-limit.service 2>/dev/null || true
-sudo rm -f /etc/systemd/system/g-helper-linux-charge-limit.service /etc/systemd/system/supergfxd.service.d/g-helper-linux.conf \
-    /etc/systemd/system/nvidia-fallback.service.d/g-helper-linux.conf
+sudo systemctl disable avocontrol-charge-limit.service 2>/dev/null || true
+sudo rm -f /etc/systemd/system/avocontrol-charge-limit.service /etc/systemd/system/supergfxd.service.d/avocontrol.conf \
+    /etc/systemd/system/nvidia-fallback.service.d/avocontrol.conf
 sudo systemctl daemon-reload
-sudo rm -rf /opt/g-helper-linux /usr/libexec/g-helper-linux /etc/g-helper-linux
-sudo rm -f /usr/local/bin/g-helper-linux \
-    /usr/share/polkit-1/actions/io.github.ghelper-linux.policy \
-    /etc/polkit-1/rules.d/49-g-helper-linux.rules \
-    /etc/udev/rules.d/90-g-helper-linux.rules \
-    /etc/systemd/user-environment-generators/90-g-helper-linux \
-    /usr/share/applications/g-helper-linux.desktop \
-    /usr/share/icons/hicolor/scalable/apps/g-helper-linux.svg
+sudo rm -rf /opt/avocontrol /usr/libexec/avocontrol /etc/avocontrol
+sudo rm -f /usr/local/bin/avocontrol \
+    /usr/share/polkit-1/actions/io.github.breitmann177.avocontrol.policy \
+    /etc/polkit-1/rules.d/49-avocontrol.rules \
+    /etc/udev/rules.d/90-avocontrol.rules \
+    /etc/systemd/user-environment-generators/90-avocontrol \
+    /usr/share/applications/io.github.breitmann177.Avocontrol.desktop \
+    /usr/share/icons/hicolor/scalable/apps/io.github.breitmann177.Avocontrol.svg
 sudo udevadm control --reload-rules
-rm -f "$HOME/.config/autostart/g-helper-linux.desktop" "$HOME/.config/environment.d/90-g-helper-linux.conf" \
-    "$HOME/.config/systemd/user-environment-generators/90-g-helper-linux"
+rm -f "$HOME/.config/autostart/avocontrol.desktop" "$HOME/.config/environment.d/90-avocontrol.conf" \
+    "$HOME/.config/systemd/user-environment-generators/90-avocontrol"
 systemctl --user daemon-reload || true
 if [[ $GH_DE == 1 ]]; then
-    echo "G-Helper Linux entfernt. Einstellungen bleiben in ~/.config/g-helper-linux."
+    echo "Avocontrol entfernt. Einstellungen bleiben in ~/.config/avocontrol."
 else
-    echo "G-Helper Linux removed. Settings remain in ~/.config/g-helper-linux."
+    echo "Avocontrol removed. Settings remain in ~/.config/avocontrol."
 fi

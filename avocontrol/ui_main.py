@@ -393,7 +393,7 @@ class MainPanel(Gtk.Box):
                 self.ctl.toast(_("Aktualisierungen: {error}").format(error=res))
                 return
             ver, ups = res
-            body = (f"G-Helper Linux {VERSION}\nasusctl {ver.get('asusctl', '–')}\n"
+            body = (f"Avocontrol {VERSION}\nasusctl {ver.get('asusctl', '–')}\n"
                     f"supergfxctl {ver.get('supergfxctl', '–')}\nKernel {ver.get('kernel')}\n\n")
             body += (_("Neue Updates:") + "\n" + "\n".join(ups[:12])) if ups else _("Keine Updates")
             if ups:

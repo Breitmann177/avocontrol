@@ -1,5 +1,5 @@
 #!/bin/sh
-# G-Helper Linux: systemd-Umgebungsgenerator (läuft beim Anmelden).
+# Avocontrol: systemd-Umgebungsgenerator (läuft beim Anmelden).
 #
 # Programme laden beim Start die Grafik-Bibliotheken aller Karten (EGL über glvnd,
 # Vulkan-Loader) und öffnen dabei auch die NVIDIA-Karte – dann kann Eco sie nicht

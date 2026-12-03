@@ -1,7 +1,7 @@
-// G-Helper Linux: lokale, aktive Admin-Nutzer (Gruppe wheel) dürfen den
+// Avocontrol: lokale, aktive Admin-Nutzer (Gruppe wheel) dürfen den
 // Hardware-Helfer ohne Passwort-Abfrage ausführen.
 polkit.addRule(function (action, subject) {
-    if (action.id == "io.github.ghelper-linux.helper" &&
+    if (action.id == "io.github.breitmann177.avocontrol.helper" &&
         subject.local && subject.active && subject.isInGroup("wheel")) {
         return polkit.Result.YES;
     }

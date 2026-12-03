@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """
-G-Helper Linux – supergfxd-Modus vor jedem Start von supergfxd an die Hardware angleichen.
+Avocontrol – supergfxd-Modus vor jedem Start von supergfxd an die Hardware angleichen.
 Läuft als ExecStartPre von supergfxd.service (systemd-Drop-in, als root).
 
   dGPU aus (dgpu_disable=1) + Modus „Hybrid“      → supergfxd würde die Karte wieder

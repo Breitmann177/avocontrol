@@ -1,4 +1,4 @@
-/* G-Helper Linux – 1:1 nach G-Helper Dark Theme (RForm.cs / RButton.cs / Slider.cs)
+/* Avocontrol – 1:1 nach G-Helper Dark Theme (RForm.cs / RButton.cs / Slider.cs)
  *
  * formBack     #1C1C1C   foreMain   #F0F0F0
  * buttonMain   #2E2E2E   buttonSecond #242424
@@ -9,31 +9,31 @@
  */
 
 /* Neutralisiert Eigenheiten fremder GTK-Themes (Fluent, WhiteSur …) innerhalb der App */
-window.ghelper button, window.ghelper dropdown > button, window.ghelper checkbutton check,
-window.ghelper scale, window.ghelper scale > trough, window.ghelper scale > trough > slider {
+window.avocontrol button, window.avocontrol dropdown > button, window.avocontrol checkbutton check,
+window.avocontrol scale, window.avocontrol scale > trough, window.avocontrol scale > trough > slider {
   outline: none;
   text-shadow: none;
   -gtk-icon-shadow: none;
   transition: none;
 }
-window.ghelper button:focus-visible { outline: none; }
-window.ghelper label { text-shadow: none; }
-window.ghelper, window.ghelper * { font-family: "Segoe UI", "Inter", "Cantarell", sans-serif; }
+window.avocontrol button:focus-visible { outline: none; }
+window.avocontrol label { text-shadow: none; }
+window.avocontrol, window.avocontrol * { font-family: "Segoe UI", "Inter", "Cantarell", sans-serif; }
 
-window.ghelper,
-window.ghelper .gh-root {
+window.avocontrol,
+window.avocontrol .gh-root {
   background-color: #1C1C1C;
   color: #F0F0F0;
 }
 
-window.ghelper headerbar {
+window.avocontrol headerbar {
   background-color: #1C1C1C;
   color: #F0F0F0;
   box-shadow: none;
   border-bottom: 1px solid #2A2A2A;
   min-height: 32px;
 }
-window.ghelper headerbar .title { font-weight: 400; font-size: 12px; }
+window.avocontrol headerbar .title { font-weight: 400; font-size: 12px; }
 
 .gh-root label { font-size: 12px; }               /* Segoe UI 9pt */
 
@@ -123,14 +123,14 @@ dropdown.gh-drop > button:checked {
   margin: 2px;
 }
 dropdown.gh-drop > button:hover { background-color: #363636; }
-window.ghelper popover > contents {
+window.avocontrol popover > contents {
   background-color: #2E2E2E;
   color: #F0F0F0;
   border: 1px solid #373737;
   border-radius: 5px;
 }
-window.ghelper popover listview row:hover,
-window.ghelper popover listview row:selected { background-color: #3AAEEF; color: #FFFFFF; }
+window.avocontrol popover listview row:hover,
+window.avocontrol popover listview row:selected { background-color: #3AAEEF; color: #FFFFFF; }
 
 /* ---------- Slider.cs: Balken 15 % in chartGrid, Füllung colorStandard,
               Knopf = weißer Kreis (r = 0.4·h) mit Akzent-Innenkreis 12/22 ---------- */
