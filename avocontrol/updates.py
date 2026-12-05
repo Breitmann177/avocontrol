@@ -71,9 +71,9 @@ def latest_release(timeout=8):
 
 def download_release(rel):
     """Release-Archiv laden und entpacken → Ordner mit install.sh."""
+    if CACHE.exists():                          # ältere heruntergeladene Versionen wegräumen
+        shutil.rmtree(CACHE)
     target = CACHE / re.sub(r"[^\w.-]", "_", rel["tag"])
-    if target.exists():
-        shutil.rmtree(target)
     target.mkdir(parents=True)
     archive = target / ASSET
     if rel.get("via") == "gh":

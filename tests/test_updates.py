@@ -63,6 +63,15 @@ class Download(unittest.TestCase):
             folder = self.fetch(data, tmp)
             self.assertTrue((folder / "install.sh").exists())
 
+    def test_older_downloads_are_removed(self):
+        data = self.archive([("avocontrol/install.sh", b"#!/bin/sh\n")])
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / "v1.0.0" / "avocontrol"
+            old.mkdir(parents=True)
+            self.fetch(data, tmp)
+            self.assertFalse(old.exists())
+            self.assertEqual([d.name for d in Path(tmp).iterdir()], ["v9.9.9"])
+
     def test_rejects_paths_outside_the_folder(self):
         data = self.archive([("../../evil.sh", b"x"), ("avocontrol/install.sh", b"#!/bin/sh\n")])
         with tempfile.TemporaryDirectory() as tmp:
