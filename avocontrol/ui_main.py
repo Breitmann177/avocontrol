@@ -396,7 +396,8 @@ class MainPanel(Gtk.Box):
         btn.text.set_label(_("Aktualisierungen …"))
 
         def work():
-            return hw.versions(), hw.check_updates(), updates.latest_release(), updates.firmware_updates()
+            return (hw.versions(), hw.check_updates(), updates.latest_release(),
+                    updates.asus_updates(), updates.firmware_updates())
 
         def done(res):
             btn.set_sensitive(True)
@@ -404,7 +405,7 @@ class MainPanel(Gtk.Box):
             if isinstance(res, Exception):
                 self.ctl.toast(_("Aktualisierungen: {error}").format(error=res))
                 return
-            ver, (ups, upgrade_cmd), rel, firmware = res
+            ver, (ups, upgrade_cmd), rel, asus, firmware = res
             lines = [f"Avocontrol {VERSION}", f"asusctl {ver.get('asusctl', '–')}",
                      f"supergfxctl {ver.get('supergfxctl', '–')}", f"Kernel {ver.get('kernel')}", ""]
             app_new = bool(rel and updates.is_newer(rel["tag"]))
@@ -414,15 +415,28 @@ class MainPanel(Gtk.Box):
                 lines.append(_("Avocontrol: Version {version} verfügbar").format(version=rel["tag"].lstrip("v")))
             else:
                 lines.append(_("Avocontrol ist aktuell"))
+            bios = asus and asus["bios"]
+            if asus is None:
+                lines.append(_("ASUS: Updates nicht erreichbar"))
+            elif bios and bios["new"]:
+                lines.append(_("ASUS BIOS {latest} verfügbar (installiert: {installed})").format(
+                    latest=bios["latest"], installed=asus["installed"]))
+            elif bios:
+                lines.append(_("ASUS BIOS {installed} ist aktuell").format(installed=asus["installed"]))
+            for f in (asus or {}).get("firmware", []):
+                lines.append(_("ASUS {title} {version} (nur unter Windows)").format(title=f["title"], version=f["version"]))
             lines.append((_("Systempakete:") + "\n" + "\n".join(ups[:10])) if ups else _("Systempakete sind aktuell"))
             lines.append((_("Firmware:") + "\n" + "\n".join(firmware[:6])) if firmware else _("Firmware ist aktuell"))
-            if app_new or ups or firmware:
+            bios_new = bool(bios and bios["new"])
+            if app_new or ups or firmware or bios_new:
                 self.version_label.add_css_class("update")   # labelVersion.ForeColor = colorTurbo
             else:
                 self.version_label.remove_css_class("update")
 
             dlg = Adw.AlertDialog(heading=_("Aktualisierungen"), body="\n".join(lines))
             dlg.add_response("close", _("Schließen"))
+            if bios_new:
+                dlg.add_response("bios", _("BIOS laden"))
             if firmware:
                 dlg.add_response("firmware", _("Firmware"))
             if ups and upgrade_cmd:
@@ -431,32 +445,41 @@ class MainPanel(Gtk.Box):
                 dlg.add_response("app", _("Avocontrol aktualisieren"))
                 dlg.set_response_appearance("app", Adw.ResponseAppearance.SUGGESTED)
             dlg.set_default_response("app" if app_new else "close")
+            app = self.get_root().get_application()
 
             def respond(_d, r):
                 if r == "app":
-                    self._update_app(rel)
+                    app.install_update(rel)
                 elif r == "system":
-                    self._terminal(upgrade_cmd)
+                    app.run_in_terminal(upgrade_cmd)
                 elif r == "firmware":
-                    self._terminal("fwupdmgr update")
+                    app.run_in_terminal("fwupdmgr update")
+                elif r == "bios":
+                    self._download_bios(bios)
             dlg.connect("response", respond)
             dlg.present(self.get_root())
         hw.run_async(work, done)
 
-    def _terminal(self, command):
-        if not updates.run_in_terminal(command, _("Fertig – Enter schließt das Fenster ")):
-            self.ctl.toast(_("Kein Terminal gefunden. Bitte selbst ausführen: {command}").format(command=command))
+    def _download_bios(self, bios):
+        self.ctl.toast(_("BIOS {version} wird geladen …").format(version=bios["latest"]))
 
-    def _update_app(self, rel):
-        self.ctl.toast(_("Avocontrol {version} wird geladen …").format(version=rel["tag"].lstrip("v")))
-
-        def done(res):
-            if isinstance(res, Exception):
-                self.ctl.toast(_("Download fehlgeschlagen: {error}").format(error=res))
-                Gio.AppInfo.launch_default_for_uri(rel["url"], None)
+        def done(folder):
+            if isinstance(folder, Exception):
+                self.ctl.toast(_("Download fehlgeschlagen: {error}").format(error=folder))
                 return
-            self._terminal(updates.install_command(res))
-        hw.run_async(updates.download_release, done, rel)
+            dlg = Adw.AlertDialog(
+                heading=_("BIOS {version} heruntergeladen").format(version=bios["latest"]),
+                body=_("Gespeichert in {folder}.\n\nSo wird es installiert (ASUS EZ Flash, ohne Windows):\n"
+                       "1. Die Datei aus dem Ordner auf einen FAT32-USB-Stick kopieren.\n"
+                       "2. Netzteil anschließen und neu starten, beim ASUS-Logo F2 drücken.\n"
+                       "3. Advanced → ASUS EZ Flash Utility → Datei auf dem Stick auswählen.\n"
+                       "Während des Updates nicht ausschalten.").format(folder=folder))
+            dlg.add_response("close", _("Schließen"))
+            dlg.add_response("open", _("Ordner öffnen"))
+            dlg.connect("response", lambda _d, r: r == "open" and Gio.AppInfo.launch_default_for_uri(
+                Gio.File.new_for_path(str(folder)).get_uri(), None))
+            dlg.present(self.get_root())
+        hw.run_async(updates.download_bios, done, bios)
 
     # ============================================================ Ereignisse
     def _on_event(self, ev, data):

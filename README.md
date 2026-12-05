@@ -3,12 +3,15 @@
 <p align="center"><img src="data/io.github.breitmann177.Avocontrol.svg" width="112" alt="Avocontrol"></p>
 
 <p align="center">
-  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Download-Linux-3f7d2c?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux"></a>
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Linux-Avocontrol-3f7d2c?style=for-the-badge&logo=linux&logoColor=white" alt="Download Avocontrol for Linux"></a>
   &nbsp;
-  <a href="https://github.com/seerge/g-helper/releases/latest"><img src="https://img.shields.io/badge/Download-Windows-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/seerge/g-helper/releases/latest"><img src="https://img.shields.io/badge/Windows-G--Helper-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download G-Helper for Windows"></a>
 </p>
 
-<p align="center"><sub>Avocontrol runs on Linux. On Windows, use the original <a href="https://github.com/seerge/g-helper">G-Helper</a> by seerge, which Avocontrol is modelled on.</sub></p>
+| Your system | Download | Runs on |
+| --- | --- | --- |
+| **Linux** (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE) | **Avocontrol** – this project | Linux only |
+| **Windows** 10/11 | **G-Helper** by seerge – the original Windows app that Avocontrol is modelled on | Windows only |
 
 An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops on Linux (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE; GNOME, KDE or Cinnamon), written in Python 3 with PyGObject, GTK4 and Libadwaita. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports.
 
@@ -25,7 +28,7 @@ Private releases require a GitHub account with access to this repository.
 - OLED care modelled on ASUS OLED Care: Pixel Shift (a GNOME Shell extension moves the whole picture by up to 2 pixels every 3 minutes; on by default when an OLED panel is detected), an OLED protection preset (screen off after 3 minutes, dark style, auto-hiding dock, no clock seconds; your previous values are restored when you turn it off) and a 6-minute Pixel Refresh pattern that lights every pixel evenly and then turns the panel off
 - Battery charge limit with restoration after boot and resume, and a one-time charge to 100%
 - Configurable keys (ROG/M4, Fn+F5, Copilot, …), tray icon and autostart; opening Avocontrol again brings the existing window to the front
-- Updates button like G-Helper: checks for a new Avocontrol release, kernel/asusctl/supergfxctl packages and firmware (fwupd), and installs them in a terminal window
+- Updates like G-Helper: every 12 hours Avocontrol looks for a new release and asks whether to install it (you can skip a version or turn the check off). The Updates button also checks the **ASUS BIOS** for your model on ASUS's support site, kernel/asusctl/supergfxctl packages and fwupd firmware. New BIOS files are downloaded for ASUS EZ Flash, which installs them without Windows
 - User interface in German and English with automatic language detection
 
 ## Hardware support
@@ -141,7 +144,7 @@ Settings are stored per user in `~/.config/avocontrol/config.json` and are kept 
 - Firmware Eco refuses to switch while programs hold the NVIDIA GPU, while NVIDIA is the primary GPU or while an NVIDIA display output is in use. The helper does not kill processes; Avocontrol asks you to close them or to schedule Eco for the next restart.
 - The helper can start or stop only `asusd`, `supergfxd`, `tuned`, `tuned-ppd` and `power-profiles-daemon`.
 - Custom key commands are executed without a shell (split with `shlex`), as the user, not as root.
-- Avocontrol sends no data anywhere. Only when you press Updates does it ask GitHub for the latest Avocontrol release (anonymously, or through your logged-in `gh` CLI for a private repository); it also runs `asusctl info`, `supergfxctl -v`, your package manager's update check and `fwupdmgr get-updates` locally.
+- Avocontrol sends no personal data. Every 12 hours it asks GitHub for the latest Avocontrol release (anonymously, or through your logged-in `gh` CLI for a private repository); this can be turned off in Extra settings. The Updates button additionally asks ASUS's support site (`rog.asus.com`) for the BIOS list of your laptop model, exactly as G-Helper does, and runs `asusctl info`, `supergfxctl -v`, your package manager's update check and `fwupdmgr get-updates` locally.
 
 ## Known limitations
 

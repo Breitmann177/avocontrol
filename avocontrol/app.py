@@ -15,6 +15,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Graphene, Gtk  # noqa: E402
 
 from . import hardware as hw  # noqa: E402
 from . import i18n  # noqa: E402
+from . import updates  # noqa: E402
 from .config import APP_ID, Config, stored_language  # noqa: E402
 from .i18n import _  # noqa: E402
 from .controller import Controller  # noqa: E402
@@ -25,6 +26,7 @@ from .ui_fans import FansPanel  # noqa: E402
 from .ui_main import MainPanel  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+UPDATE_INTERVAL_S = 12 * 3600
 
 
 class GHelperApp(Adw.Application):
@@ -120,11 +122,90 @@ class GHelperApp(Adw.Application):
 
         ctl.startup(apply=not dry_run)
         GLib.timeout_add_seconds(1, ctl.tick)
-        GLib.timeout_add_seconds(5, lambda: (ctl.reassert_color(), True)[1])
+        GLib.timeout_add_seconds(5, ctl.reassert_color_safe)
         quit_action = Gio.SimpleAction.new("quit", None)
         quit_action.connect("activate", lambda *_: self.quit())
         self.add_action(quit_action)
         self.set_accels_for_action("app.quit", ["<Control>q"])
+        for name, handler in (("update-install", self._on_update_install), ("update-skip", self._on_update_skip)):
+            action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
+            action.connect("activate", handler)
+            self.add_action(action)
+        self.pending_release = None
+        if not dry_run:
+            GLib.timeout_add_seconds(60, self._auto_update_check)
+            GLib.timeout_add_seconds(UPDATE_INTERVAL_S, self._auto_update_check, True)
+
+    # ------------------------------------------------------- Avocontrol-Updates
+    def _auto_update_check(self, repeat=False):
+        """Wie G-Helper: höchstens alle 12 Stunden nach einer neuen Version suchen und fragen."""
+        u = self.cfg["updates"]
+        if u.get("auto", True):
+            def done(rel):
+                if isinstance(rel, Exception) or not rel or not updates.is_newer(rel["tag"]):
+                    return
+                if rel["tag"] == u.get("skip_version"):
+                    return
+                self.pending_release = rel
+                self.offer_update(rel)
+            hw.run_async(updates.latest_release, done)
+        return repeat
+
+    def offer_update(self, rel):
+        version = rel["tag"].lstrip("v")
+        if self.window.get_visible():
+            dlg = Adw.AlertDialog(heading=_("Avocontrol {version} ist verfügbar").format(version=version),
+                                  body=_("Jetzt herunterladen und installieren? Im Terminal wird einmal nach "
+                                         "deinem Passwort gefragt."))
+            dlg.add_response("skip", _("Diese Version überspringen"))
+            dlg.add_response("later", _("Später"))
+            dlg.add_response("install", _("Installieren"))
+            dlg.set_response_appearance("install", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("install")
+
+            def resp(_d, r):
+                if r == "install":
+                    self.install_update(rel)
+                elif r == "skip":
+                    self._skip(rel["tag"])
+            dlg.connect("response", resp)
+            dlg.present(self.window)
+            return
+        n = Gio.Notification.new(_("Avocontrol {version} ist verfügbar").format(version=version))
+        n.set_body(_("Jetzt herunterladen und installieren?"))
+        n.add_button_with_target(_("Installieren"), "app.update-install", GLib.Variant("s", rel["tag"]))
+        n.add_button_with_target(_("Diese Version überspringen"), "app.update-skip", GLib.Variant("s", rel["tag"]))
+        self.send_notification("avocontrol-update", n)
+
+    def _on_update_install(self, _action, param):
+        rel = self.pending_release
+        if rel and rel["tag"] == param.unpack():
+            self.install_update(rel)
+
+    def _on_update_skip(self, _action, param):
+        self._skip(param.unpack())
+
+    def _skip(self, tag):
+        u = self.cfg["updates"]
+        u["skip_version"] = tag
+        self.cfg["updates"] = u
+
+    def install_update(self, rel):
+        """Release laden und install.sh im Terminal ausführen (fragt nach dem sudo-Passwort);
+        install.sh startet Avocontrol danach selbst neu."""
+        self.toast(_("Avocontrol {version} wird geladen …").format(version=rel["tag"].lstrip("v")))
+
+        def done(res):
+            if isinstance(res, Exception):
+                self.toast(_("Download fehlgeschlagen: {error}").format(error=res))
+                Gio.AppInfo.launch_default_for_uri(rel["url"], None)
+                return
+            self.run_in_terminal(updates.install_command(res))
+        hw.run_async(updates.download_release, done, rel)
+
+    def run_in_terminal(self, command):
+        if not updates.run_in_terminal(command, _("Fertig – Enter schließt das Fenster ")):
+            self.toast(_("Kein Terminal gefunden. Bitte selbst ausführen: {command}").format(command=command))
 
     @staticmethod
     def _header(title):

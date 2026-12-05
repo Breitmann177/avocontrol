@@ -3,6 +3,7 @@ import copy
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -805,6 +806,25 @@ class Controller:
             self.cfg["kbd"] = k          # sofort in config.json
 
     def tick(self):
+        """Sekundentakt. Muss immer True liefern: ein einziger Fehler (Sensor kurz nicht lesbar, …)
+        würde sonst den GLib-Timer für immer beenden – Anzeigen und Netzteil-Automatik stünden still."""
+        try:
+            self._tick()
+        except Exception as e:  # noqa: BLE001
+            now = time.monotonic()
+            if now - getattr(self, "_tick_error_at", 0) > 60:      # Log nicht fluten
+                self._tick_error_at = now
+                print(f"[tick] {type(e).__name__}: {e}", file=sys.stderr)
+        return True
+
+    def reassert_color_safe(self):
+        try:
+            self.reassert_color()
+        except Exception as e:  # noqa: BLE001
+            print(f"[color] {type(e).__name__}: {e}", file=sys.stderr)
+        return True
+
+    def _tick(self):
         self._ticks = getattr(self, "_ticks", 0) + 1
         if self.cardwire and not self.gpu_busy and self._ticks % 5 == 0:
             self.refresh_gpu()
@@ -822,7 +842,6 @@ class Controller:
             if not self.gpu_busy:
                 self.emit("gpu", self.gpu_hw)
         self.emit("telemetry", t)
-        return True
 
     # ------------------------------------------------------------- Dienste
     def service(self, name, action, cb=None):

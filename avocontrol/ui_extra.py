@@ -245,6 +245,12 @@ class ExtraWindow(Gtk.Window):
         cb = check(_("Boot-Sound"), bool(boot and boot["current"] == 1), self._boot_sound)
         cb.set_sensitive(boot is not None)
         self.box.append(cb)
+        def auto_updates(active):
+            u = self.cfg["updates"]
+            u["auto"] = active
+            self.cfg["updates"] = u
+        self.box.append(check(_("Automatisch nach Avocontrol-Updates suchen"),
+                              self.cfg["updates"].get("auto", True), auto_updates))
         self.box.append(check(_("dGPU beim Akkubetrieb abschalten (Auto-Eco)"), a["auto_eco_battery"],
                               flag("auto_eco_battery")))
         self.box.append(check(_("Slash Lighting: Im Batteriebetrieb abschalten"), a["slash_off_battery"],

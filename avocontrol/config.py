@@ -9,7 +9,7 @@ from .i18n import CHOICES as LANGUAGE_CHOICES
 
 APP_ID = "io.github.breitmann177.Avocontrol"
 APP_NAME = "Avocontrol"
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 GHELPER_BASE = "0.291.0"           # G-Helper-Version, deren Oberfläche nachgebaut ist
 
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "avocontrol"
@@ -123,6 +123,7 @@ DEFAULTS = {
     "fn_lock": True,
     "fans_snap": True,
     "autostart": True,
+    "updates": {"auto": True, "skip_version": ""},   # wie G-Helper: alle 12 h prüfen und fragen
     "keybinds": {
         "KEY_PROG3": {"action": "toggle_window", "command": ""},   # ROG / Armoury-Taste
         "KEY_PROG4": {"action": "toggle_window", "command": ""},   # M4

@@ -54,5 +54,14 @@ class UpdateCheck(unittest.TestCase):
         self.assertIn("apt", cmd)
 
 
+class TickSurvivesErrors(unittest.TestCase):
+    def test_tick_keeps_running_after_an_exception(self):
+        from avocontrol.controller import Controller
+        ctl = Controller.__new__(Controller)
+        with mock.patch.object(Controller, "_tick", side_effect=OSError("sensor gone")):
+            self.assertTrue(ctl.tick())
+            self.assertTrue(ctl.tick())
+
+
 if __name__ == "__main__":
     unittest.main()

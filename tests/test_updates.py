@@ -92,3 +92,50 @@ class Firmware(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AsusBios(unittest.TestCase):
+    RESPONSE = {"Result": {"Obj": [
+        {"Name": "BIOS Update(Windows)", "Files": [{"Title": "BIOS Update for Windows", "Version": "306",
+                                                     "DownloadUrl": {"Global": "win"}}]},
+        {"Name": "BIOS", "Files": [
+            {"Title": "BIOS for ASUS EZ Flash Utility", "Version": "306", "ReleaseDate": "2026/12/01",
+             "DownloadUrl": {"Global": "https://dlcdnets.asus.com/GU606APAS306.zip"}},
+            {"Title": "BIOS for ASUS EZ Flash Utility", "Version": "304", "DownloadUrl": {"Global": "old"}}]},
+        {"Name": "Firmware", "Files": [{"Title": "ROG Keyboard Firmware Update tool", "Version": "V5.9.1.001",
+                                         "DownloadUrl": {"Global": "kbd"}}]}]}}
+
+    def dmi(self, name):
+        return {"sys_vendor": "ASUSTeK COMPUTER INC.", "bios_version": "GU606AP.304",
+                "product_name": "ROG Zephyrus G16 GU606AP"}[name]
+
+    def test_new_bios_is_found_with_the_ez_flash_file(self):
+        seen = []
+
+        def urlopen(req, timeout=0):
+            seen.append(req.full_url)
+            return io.BytesIO(json.dumps(self.RESPONSE).encode())
+        with mock.patch.object(updates, "_dmi", side_effect=self.dmi), \
+                mock.patch.object(updates.urllib.request, "urlopen", urlopen):
+            res = updates.asus_updates()
+        self.assertEqual(res["installed"], "304")
+        self.assertEqual(res["bios"]["latest"], "306")
+        self.assertTrue(res["bios"]["new"])
+        self.assertTrue(res["bios"]["url"].endswith("GU606APAS306.zip"))
+        self.assertEqual(res["firmware"][0]["version"], "5.9.1.001")
+        self.assertIn("model=GU606AP", seen[0])
+        self.assertIn("systemCode=rog", seen[0])
+
+    def test_not_an_asus_laptop(self):
+        with mock.patch.object(updates, "_dmi", return_value="LENOVO"):
+            self.assertIsNone(updates.asus_updates())
+
+    def test_bios_zip_is_extracted_flat(self):
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("GU606AP/../../GU606AP.306", b"cap")
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(updates.urllib.request, "urlopen", lambda req, timeout=0: io.BytesIO(buf.getvalue())):
+            folder = updates.download_bios({"latest": "306", "url": "https://x/GU606APAS306.zip"}, tmp)
+            self.assertEqual([p.name for p in folder.iterdir()], ["GU606AP.306"])
