@@ -10,6 +10,7 @@ import glob
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import threading
@@ -692,23 +693,44 @@ def package_manager():
     return None
 
 
+UPDATE_LINE = {
+    # dnf list --upgrades:   kernel.x86_64   7.3.7-300.fc45   updates
+    "dnf": re.compile(r"^(?P<name>[\w.+-]+)\.(?:x86_64|noarch|i686|aarch64)\s+(?P<new>\S+)\s+\S+$"),
+    # apt list --upgradable: linux-image-generic/noble-updates 6.8.0-60 amd64 [upgradable from: 6.8.0-50]
+    "apt": re.compile(r"^(?P<name>[\w.+-]+)/\S+\s+(?P<new>\S+)\s+\S+\s+\[upgradable from: (?P<old>[^\]]+)\]"),
+    # checkupdates / pacman -Qu: linux 6.17.1 -> 6.17.2
+    "pacman": re.compile(r"^(?P<name>[\w.+-]+)\s+(?P<old>\S+)\s+->\s+(?P<new>\S+)$"),
+    # zypper list-updates:   v | repo | kernel-default | 6.17.1 | 6.17.2 | x86_64
+    "zypper": re.compile(r"^\S*\s*\|\s*[^|]+\|\s*(?P<name>[\w.+-]+)\s*\|\s*(?P<old>\S+)\s*\|\s*(?P<new>\S+)\s*\|"),
+}
+WATCHED_PACKAGES = ("kernel", "kernel-default", "linux", "linux-image-generic", "linux-generic", "asusctl", "supergfxctl")
+
+
+def parse_updates(pm, out):
+    """Nur echte Paketzeilen übernehmen (Rückfragen, Kopfzeilen, Warnungen fallen weg).
+    → [{"name", "new"}] für Kernel, asusctl und supergfxctl."""
+    rx = UPDATE_LINE.get(pm)
+    found = []
+    for line in (out or "").splitlines():
+        m = rx.match(line.strip()) if rx else None
+        if m and (m["name"] in WATCHED_PACKAGES or m["name"].startswith("linux-image")):
+            found.append({"name": m["name"], "new": m["new"]})
+    return found
+
+
 def check_updates():
-    """→ (Zeilen mit Updates für Kernel/asusctl/supergfxctl, Befehl zum Aktualisieren oder None)."""
+    """→ (Liste {"name", "new"} mit Updates für Kernel/asusctl/supergfxctl, Befehl zum Aktualisieren)."""
     pm = package_manager()
-    watch = ("kernel", "linux-image", "linux-generic", "linux", "asusctl", "supergfxctl")
     if pm == "dnf":
-        ok, out = run(["dnf", "-q", "check-update", "asusctl", "supergfxctl", "kernel"], timeout=120)
-        # dnf check-update: rc 100 = Updates vorhanden, 0 = keine
-        lines = [l for l in out.splitlines() if l.strip() and not l.startswith(("Last metadata", "Letzte"))]
+        # -C: Paketlisten des Systems (aktualisiert dnf/PackageKit selbst). Ohne -C würde dnf als
+        # normaler Nutzer eigene Listen laden und nach Repository-Schlüsseln fragen.
+        ok, out = run(["dnf", "-q", "-C", "list", "--upgrades", "kernel", "asusctl", "supergfxctl"], timeout=120)
     elif pm == "apt":
         ok, out = run(["apt", "list", "--upgradable"], timeout=60)      # nutzt den vorhandenen Paket-Cache
-        lines = [l for l in out.splitlines() if "/" in l and l.split("/", 1)[0].startswith(watch)]
     elif pm == "pacman":
         ok, out = run(["checkupdates"] if shutil.which("checkupdates") else ["pacman", "-Qu"], timeout=120)
-        lines = [l for l in out.splitlines() if l.split(" ", 1)[0] in watch or l.startswith("linux ")]
     elif pm == "zypper":
         ok, out = run(["zypper", "-q", "list-updates"], timeout=120)
-        lines = [l for l in out.splitlines() if any(f"| {w}" in l for w in ("kernel-default", "asusctl", "supergfxctl"))]
     else:
-        lines = []
-    return lines, UPGRADE_COMMANDS.get(pm)
+        out = ""
+    return parse_updates(pm, out), UPGRADE_COMMANDS.get(pm)

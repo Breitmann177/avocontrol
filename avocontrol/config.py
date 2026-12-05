@@ -9,7 +9,7 @@ from .i18n import CHOICES as LANGUAGE_CHOICES
 
 APP_ID = "io.github.breitmann177.Avocontrol"
 APP_NAME = "Avocontrol"
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 GHELPER_BASE = "0.291.0"           # G-Helper-Version, deren Oberfläche nachgebaut ist
 
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "avocontrol"

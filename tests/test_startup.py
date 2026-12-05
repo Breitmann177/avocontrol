@@ -49,9 +49,23 @@ class UpdateCheck(unittest.TestCase):
         with mock.patch.object(hw, "package_manager", return_value="apt"), \
                 mock.patch.object(hw, "run", return_value=(True, out)):
             lines, cmd = hw.check_updates()
-        self.assertEqual(len(lines), 1)
-        self.assertIn("linux-image-generic", lines[0])
+        self.assertEqual(lines, [{"name": "linux-image-generic", "new": "6.8.0-60"}])
         self.assertIn("apt", cmd)
+
+    def test_dnf_key_prompts_are_not_updates(self):
+        from avocontrol import hardware as hw
+        out = ('OpenPGP-Schlüssel 0x957F5868 wird importiert:\n Benutzer-ID : "Tailscale"\n'
+               'Ist dies in Ordnung? [j/N]:\nVerfügbare Upgrades\nkernel.x86_64   7.3.7-300.fc45   updates\n'
+               'firefox.x86_64   150.0-1.fc45   updates\n')
+        self.assertEqual(hw.parse_updates("dnf", out), [{"name": "kernel", "new": "7.3.7-300.fc45"}])
+        self.assertEqual(hw.parse_updates("dnf", out.split("Verfügbare")[0]), [])
+
+    def test_pacman_and_zypper(self):
+        from avocontrol import hardware as hw
+        self.assertEqual(hw.parse_updates("pacman", "linux 6.17.1 -> 6.17.2\nfirefox 1 -> 2\n"),
+                         [{"name": "linux", "new": "6.17.2"}])
+        self.assertEqual(hw.parse_updates("zypper", "v | Main | kernel-default | 6.17.1 | 6.17.2 | x86_64\n"),
+                         [{"name": "kernel-default", "new": "6.17.2"}])
 
 
 class TickSurvivesErrors(unittest.TestCase):

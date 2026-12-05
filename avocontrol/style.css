@@ -213,3 +213,7 @@ entry.gh-entry { background-color: #2E2E2E; color: #F0F0F0; border: 1px solid #3
 
 /* Hinweis im Pixel-Refresh-Vollbild */
 label.gh-osd { background: rgba(0, 0, 0, 0.75); color: #f0f0f0; padding: 10px 18px; border-radius: 10px; }
+
+/* Aktualisierungen (wie G-Helper: grün aktuell, rot neu) */
+label.gh-status-ok { color: #06B48A; font-weight: 700; }
+label.gh-status-new { color: #FF2020; font-weight: 700; }

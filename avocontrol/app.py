@@ -147,6 +147,7 @@ class GHelperApp(Adw.Application):
                 if rel["tag"] == u.get("skip_version"):
                     return
                 self.pending_release = rel
+                self.main.set_update_available(True)
                 self.offer_update(rel)
             hw.run_async(updates.latest_release, done)
         return repeat
