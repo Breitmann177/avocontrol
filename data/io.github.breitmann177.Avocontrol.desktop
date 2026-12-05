@@ -12,4 +12,4 @@ Terminal=false
 Categories=System;Settings;HardwareSettings;
 Keywords=asus;rog;fan;gpu;battery;zephyrus;avocado;g-helper;
 Keywords[de]=asus;rog;lüfter;gpu;akku;zephyrus;avocado;g-helper;
-StartupNotify=false
+StartupNotify=true

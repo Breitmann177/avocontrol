@@ -24,7 +24,8 @@ Private releases require a GitHub account with access to this repository.
 - Keyboard lighting (mode, color, brightness, power states), restored at boot before the login screen; Slash Lighting and FN-Lock where the hardware supports them
 - OLED care modelled on ASUS OLED Care: Pixel Shift (a GNOME Shell extension moves the whole picture by up to 2 pixels every 3 minutes; on by default when an OLED panel is detected), an OLED protection preset (screen off after 3 minutes, dark style, auto-hiding dock, no clock seconds; your previous values are restored when you turn it off) and a 6-minute Pixel Refresh pattern that lights every pixel evenly and then turns the panel off
 - Battery charge limit with restoration after boot and resume, and a one-time charge to 100%
-- Configurable keys (ROG/M4, Fn+F5, Copilot, …), tray icon and autostart
+- Configurable keys (ROG/M4, Fn+F5, Copilot, …), tray icon and autostart; opening Avocontrol again brings the existing window to the front
+- Updates button like G-Helper: checks for a new Avocontrol release, kernel/asusctl/supergfxctl packages and firmware (fwupd), and installs them in a terminal window
 - User interface in German and English with automatic language detection
 
 ## Hardware support
@@ -140,7 +141,7 @@ Settings are stored per user in `~/.config/avocontrol/config.json` and are kept 
 - Firmware Eco refuses to switch while programs hold the NVIDIA GPU, while NVIDIA is the primary GPU or while an NVIDIA display output is in use. The helper does not kill processes; Avocontrol asks you to close them or to schedule Eco for the next restart.
 - The helper can start or stop only `asusd`, `supergfxd`, `tuned`, `tuned-ppd` and `power-profiles-daemon`.
 - Custom key commands are executed without a shell (split with `shlex`), as the user, not as root.
-- Avocontrol sends no data anywhere. The Updates button runs `asusctl info`, `supergfxctl -v` and your package manager's update check locally.
+- Avocontrol sends no data anywhere. Only when you press Updates does it ask GitHub for the latest Avocontrol release (anonymously, or through your logged-in `gh` CLI for a private repository); it also runs `asusctl info`, `supergfxctl -v`, your package manager's update check and `fwupdmgr get-updates` locally.
 
 ## Known limitations
 

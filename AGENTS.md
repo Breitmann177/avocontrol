@@ -12,3 +12,5 @@
 - The boot service (`avocontrol-charge-limit.service`, `avocontrol-helper --restore`) restores the charge limit and the last keyboard lighting from `/etc/avocontrol/` before the login screen.
 - OLED care lives in `avocontrol/oled.py` and the GNOME extension in `data/gnome-extension/`. Test the extension in a headless shell (`dbus-run-session` + `gnome-shell --headless --unsafe-mode`) with a temporary HOME, never in the user's session.
 - The hotkey listener must keep running: it rescans for lost input devices instead of exiting.
+- `VERSION` in `avocontrol/config.py` is the Avocontrol release version (tag `vX.Y.Z`, compared by the Updates button); `GHELPER_BASE` is the G-Helper version whose interface is reproduced.
+- Reopening the app must raise the existing window (tested in a headless shell by comparing the window stacking order).

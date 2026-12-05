@@ -5,10 +5,14 @@ panelPerformance, panelGPU, panelScreen, panelGamma, panelMatrix (Slash Lighting
 panelKeyboard, panelBattery, panelStartup, panelVersion, panelFooter.
 Maße aus dem Designer (192 DPI) halbiert: Breite 425, Padding 10, Kacheln 60 hoch.
 """
-from gi.repository import Gdk, Gio, Gtk
+import gi
+
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, Gtk  # noqa: E402
 
 from . import hardware as hw
-from .config import VERSION
+from . import updates
+from .config import GHELPER_BASE, VERSION
 from .controller import gpu_label
 from .display import GAMUTS, SPLENDID, TEMPS
 from .i18n import N_, _, number
@@ -358,8 +362,7 @@ class MainPanel(Gtk.Box):
         ver = Gtk.Label(label=_("Version: {version}").format(version=VERSION), xalign=0, margin_start=10, margin_top=4)
         ver.add_css_class("gh-version")
         click = Gtk.GestureClick()
-        click.connect("released", lambda *_: Gio.AppInfo.launch_default_for_uri(
-            "https://github.com/seerge/g-helper/releases", None))
+        click.connect("released", lambda *_: Gio.AppInfo.launch_default_for_uri(updates.RELEASES_URL, None))
         ver.add_controller(click)
         ver.set_cursor(Gdk.Cursor.new_from_name("pointer"))
         self.version_label = ver
@@ -368,23 +371,32 @@ class MainPanel(Gtk.Box):
     # =========================================================== panelFooter
     def _build_footer(self):
         bar = Gtk.Box(spacing=0, homogeneous=True, margin_start=8, margin_end=8, margin_top=4, margin_bottom=8)
-        donate = SmallButton(_("Spenden"), "donate")
-        donate.connect("clicked", lambda *_: Gio.AppInfo.launch_default_for_uri(
-            "https://github.com/seerge/g-helper", None))
+        about = SmallButton(_("Info"), "info")
+        about.connect("clicked", self._about)
         upd = SmallButton(_("Aktualisierungen"), "updates")
         upd.connect("clicked", self._updates)
         close = SmallButton(_("Schließen"), "quit")
         close.connect("clicked", lambda *_: self.hide_window())
-        for b in (donate, upd, close):
+        for b in (about, upd, close):
             bar.append(b)
         self.append(bar)
+
+    def _about(self, *_a):
+        dlg = Adw.AboutDialog(
+            application_name="Avocontrol", application_icon="io.github.breitmann177.Avocontrol",
+            version=VERSION, developer_name="Breitmann177", license_type=Gtk.License.GPL_3_0,
+            website="https://github.com/Breitmann177/avocontrol",
+            issue_url="https://github.com/Breitmann177/avocontrol/issues",
+            comments=_("Steuerung für ASUS-Laptops unter Linux."))
+        dlg.add_credit_section(_("Vorbild"), [f"G-Helper {GHELPER_BASE} (seerge) https://github.com/seerge/g-helper"])
+        dlg.present(self.get_root())
 
     def _updates(self, btn):
         btn.set_sensitive(False)
         btn.text.set_label(_("Aktualisierungen …"))
 
         def work():
-            return hw.versions(), hw.check_updates()
+            return hw.versions(), hw.check_updates(), updates.latest_release(), updates.firmware_updates()
 
         def done(res):
             btn.set_sensitive(True)
@@ -392,16 +404,59 @@ class MainPanel(Gtk.Box):
             if isinstance(res, Exception):
                 self.ctl.toast(_("Aktualisierungen: {error}").format(error=res))
                 return
-            ver, (ups, upgrade_cmd) = res
-            body = (f"Avocontrol {VERSION}\nasusctl {ver.get('asusctl', '–')}\n"
-                    f"supergfxctl {ver.get('supergfxctl', '–')}\nKernel {ver.get('kernel')}\n\n")
-            body += (_("Neue Updates:") + "\n" + "\n".join(ups[:12])) if ups else _("Keine Updates")
-            if ups:
+            ver, (ups, upgrade_cmd), rel, firmware = res
+            lines = [f"Avocontrol {VERSION}", f"asusctl {ver.get('asusctl', '–')}",
+                     f"supergfxctl {ver.get('supergfxctl', '–')}", f"Kernel {ver.get('kernel')}", ""]
+            app_new = bool(rel and updates.is_newer(rel["tag"]))
+            if rel is None:
+                lines.append(_("Avocontrol: Neueste Version nicht erreichbar"))
+            elif app_new:
+                lines.append(_("Avocontrol: Version {version} verfügbar").format(version=rel["tag"].lstrip("v")))
+            else:
+                lines.append(_("Avocontrol ist aktuell"))
+            lines.append((_("Systempakete:") + "\n" + "\n".join(ups[:10])) if ups else _("Systempakete sind aktuell"))
+            lines.append((_("Firmware:") + "\n" + "\n".join(firmware[:6])) if firmware else _("Firmware ist aktuell"))
+            if app_new or ups or firmware:
                 self.version_label.add_css_class("update")   # labelVersion.ForeColor = colorTurbo
-                if upgrade_cmd:
-                    body += "\n\n" + upgrade_cmd
-            Gtk.AlertDialog(message=_("Aktualisierungen"), detail=body).show(self.get_root())
+            else:
+                self.version_label.remove_css_class("update")
+
+            dlg = Adw.AlertDialog(heading=_("Aktualisierungen"), body="\n".join(lines))
+            dlg.add_response("close", _("Schließen"))
+            if firmware:
+                dlg.add_response("firmware", _("Firmware"))
+            if ups and upgrade_cmd:
+                dlg.add_response("system", _("Systempakete"))
+            if app_new:
+                dlg.add_response("app", _("Avocontrol aktualisieren"))
+                dlg.set_response_appearance("app", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("app" if app_new else "close")
+
+            def respond(_d, r):
+                if r == "app":
+                    self._update_app(rel)
+                elif r == "system":
+                    self._terminal(upgrade_cmd)
+                elif r == "firmware":
+                    self._terminal("fwupdmgr update")
+            dlg.connect("response", respond)
+            dlg.present(self.get_root())
         hw.run_async(work, done)
+
+    def _terminal(self, command):
+        if not updates.run_in_terminal(command, _("Fertig – Enter schließt das Fenster ")):
+            self.ctl.toast(_("Kein Terminal gefunden. Bitte selbst ausführen: {command}").format(command=command))
+
+    def _update_app(self, rel):
+        self.ctl.toast(_("Avocontrol {version} wird geladen …").format(version=rel["tag"].lstrip("v")))
+
+        def done(res):
+            if isinstance(res, Exception):
+                self.ctl.toast(_("Download fehlgeschlagen: {error}").format(error=res))
+                Gio.AppInfo.launch_default_for_uri(rel["url"], None)
+                return
+            self._terminal(updates.install_command(res))
+        hw.run_async(updates.download_release, done, rel)
 
     # ============================================================ Ereignisse
     def _on_event(self, ev, data):

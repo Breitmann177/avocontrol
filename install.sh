@@ -229,5 +229,19 @@ if systemctl is-active -q tuned-ppd || systemctl is-active -q power-profiles-dae
     warn "$(t "Avocontrol übernimmt Profilwechsel von außen; bei Konflikten den Dienst stoppen." "Avocontrol follows external profile changes; stop that service if it conflicts.")"
 fi
 
+# Dock-Favorit vom früheren Namen auf Avocontrol umstellen
+if command -v gsettings >/dev/null && gsettings get org.gnome.shell favorite-apps 2>/dev/null | grep -q "g-helper-linux.desktop"; then
+    fav=$(gsettings get org.gnome.shell favorite-apps | sed "s/'g-helper-linux.desktop'/'io.github.breitmann177.Avocontrol.desktop'/")
+    gsettings set org.gnome.shell favorite-apps "$fav" || true
+fi
+
+# Eine bereits laufende Avocontrol-Instanz neu starten, damit die neue Version aktiv wird
+if pgrep -u "$USER" -f 'python3 -m avocontrol' >/dev/null && [[ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]]; then
+    green "$(t "Avocontrol wird neu gestartet" "Restarting Avocontrol")"
+    pkill -u "$USER" -f 'python3 -m avocontrol' || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -u "$USER" -f 'python3 -m avocontrol' >/dev/null || break; sleep 0.3; done
+    setsid -f /usr/local/bin/avocontrol --hidden >/dev/null 2>&1 < /dev/null || true
+fi
+
 green "$(t "Fertig. Start mit:  avocontrol   (oder über das App-Menü 'Avocontrol')" "Done. Start with:  avocontrol   (or from the app menu 'Avocontrol')")"
 warn "$(t "Einmal ab- und wieder anmelden, damit Tray-Icon und ROG-Taste funktionieren." "Log out and back in once so the tray icon and ROG key work.")"

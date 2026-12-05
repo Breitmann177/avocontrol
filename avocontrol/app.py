@@ -65,6 +65,14 @@ class GHelperApp(Adw.Application):
             if opts.get("screenshot"):
                 GLib.timeout_add(2500, self._screenshot, opts["screenshot"])
         else:
+            # Erneut geöffnet (Dock, App-Menü, Terminal): kein zweites Fenster, sondern das
+            # vorhandene ganz nach vorne holen. Unter Wayland braucht das das Aktivierungs-
+            # Token, das GNOME dem neuen Aufruf mitgibt (sonst bleibt das Fenster dahinter).
+            data = cmdline.get_platform_data()
+            data = data.unpack() if data is not None else {}
+            token = data.get("activation-token") or data.get("desktop-startup-id")
+            if token:
+                self.window.set_startup_id(token)
             self.toggle_window(force_show=True)
         return 0
 
@@ -138,8 +146,12 @@ class GHelperApp(Adw.Application):
     def toggle_window(self, force_show=False):
         if self.window.get_visible() and not force_show:
             self.window.set_visible(False)
-        else:
-            self.window.present()
+            return False
+        if self.window.get_visible():
+            # Liegt das Fenster hinter anderen, holt present() es unter Wayland ohne
+            # Aktivierungs-Token nicht nach vorne. Neu abgebildet landet es ganz oben.
+            self.window.set_visible(False)
+        self.window.present()
         return False
 
     def toggle_fans(self):
