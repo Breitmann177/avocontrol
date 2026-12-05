@@ -7,6 +7,7 @@ Codes, die in der Tastenbelegung konfiguriert sind (oder im Lernmodus).
 """
 import select
 import threading
+import time
 
 from . import hardware as hw
 from .i18n import _
@@ -19,6 +20,7 @@ except ImportError:  # python3-evdev nicht installiert
 
 HOTKEY_DEVICES = ("Asus WMI hotkeys",)
 KEYBOARD_DEVICES = ("AT Raw Set 2 keyboard", "AT Translated Set 2 keyboard")
+RESCAN_S = 5
 
 
 class Hotkeys:
@@ -36,9 +38,12 @@ class Hotkeys:
         """Nächste Taste des Hotkey-Geräts an cb(key_name) liefern."""
         self.learn_cb = cb
 
-    def _open(self):
+    def _open(self, known=()):
+        """Hotkey- und Tastaturgeräte öffnen, die noch nicht offen sind (Pfade in known)."""
         devs = []
         for path in evdev.list_devices():
+            if path in known:
+                continue
             try:
                 d = evdev.InputDevice(path)
             except OSError:
@@ -49,24 +54,41 @@ class Hotkeys:
                 devs.append((d, True))   # nur für Copilot/F23 & konfigurierte Codes
             else:
                 d.close()
-        if not any(not kb for _, kb in devs):
-            self.error = _("Hotkey-Gerät nicht lesbar (Gruppe 'input' oder udev-Regel fehlt)")
         return devs
 
     def _loop(self):
-        self.devices = self._open()
-        fds = {d.fd: (d, kb) for d, kb in self.devices}
-        while fds:
+        """Läuft für immer. Fehlt ein Gerät (beim frühen Autostart noch nicht freigegeben,
+        nach dem Standby neu angelegt), wird alle RESCAN_S Sekunden erneut gesucht –
+        früher endete der Listener dann und die Tasten gingen bis zum App-Neustart nicht."""
+        fds = {}
+        while True:
+            have_hotkey = any(not kb for _d, kb in fds.values())
+            have_kbd = any(kb for _d, kb in fds.values())
+            if not (have_hotkey and have_kbd):
+                known = {d.path for d, _kb in fds.values()}
+                for d, kb in self._open(known):
+                    fds[d.fd] = (d, kb)
+                have_hotkey = any(not kb for _d, kb in fds.values())
+                self.error = None if have_hotkey else _(
+                    "Hotkey-Gerät nicht lesbar (Gruppe 'input' oder udev-Regel fehlt)")
+                self.devices = list(fds.values())
+            if not fds:
+                time.sleep(RESCAN_S)
+                continue
             try:
-                r, _, _ = select.select(list(fds), [], [], 5)
+                ready = select.select(list(fds), [], [], RESCAN_S)[0]
             except (OSError, ValueError):
-                break
-            for fd in r:
+                for d, _kb in fds.values():
+                    d.close()
+                fds = {}
+                continue
+            for fd in ready:
                 dev, is_kbd = fds[fd]
                 try:
                     events = list(dev.read())
-                except OSError:
+                except OSError:          # Gerät verschwunden (Standby, USB neu verbunden)
                     fds.pop(fd, None)
+                    dev.close()
                     continue
                 for ev in events:
                     if ev.type != ecodes.EV_KEY or ev.value != 1:

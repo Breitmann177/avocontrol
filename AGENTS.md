@@ -10,3 +10,5 @@
 - Documentation is English only (README.md); the app itself picks German or English from the system language.
 - `install.sh` supports dnf, apt, pacman and zypper and needs libadwaita ≥ 1.5. asusctl/supergfxctl stay optional; the Polkit rule accepts the `wheel`, `sudo` and `admin` groups.
 - The boot service (`avocontrol-charge-limit.service`, `avocontrol-helper --restore`) restores the charge limit and the last keyboard lighting from `/etc/avocontrol/` before the login screen.
+- OLED care lives in `avocontrol/oled.py` and the GNOME extension in `data/gnome-extension/`. Test the extension in a headless shell (`dbus-run-session` + `gnome-shell --headless --unsafe-mode`) with a temporary HOME, never in the user's session.
+- The hotkey listener must keep running: it rescans for lost input devices instead of exiting.

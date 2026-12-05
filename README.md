@@ -22,6 +22,7 @@ Private releases require a GitHub account with access to this repository.
 - GPU modes Eco, Standard, Ultimate (MUX, only where available and enabled) and Optimized (Eco on battery, Standard on AC)
 - Display refresh rate (Auto / lowest / highest rate of the panel), flicker-free software dimming, color temperature and an sRGB gamut profile
 - Keyboard lighting (mode, color, brightness, power states), restored at boot before the login screen; Slash Lighting and FN-Lock where the hardware supports them
+- OLED care modelled on ASUS OLED Care: Pixel Shift (a GNOME Shell extension moves the whole picture by up to 2 pixels every 3 minutes; on by default when an OLED panel is detected), an OLED protection preset (screen off after 3 minutes, dark style, auto-hiding dock, no clock seconds; your previous values are restored when you turn it off) and a 6-minute Pixel Refresh pattern that lights every pixel evenly and then turns the panel off
 - Battery charge limit with restoration after boot and resume, and a one-time charge to 100%
 - Configurable keys (ROG/M4, Fn+F5, Copilot, …), tray icon and autostart
 - User interface in German and English with automatic language detection
@@ -158,6 +159,7 @@ The following observations were recorded on the GU606AP with kernel 7.3.4 and as
 - GNOME Night Light can overwrite gamma settings; the application reapplies its ramp periodically. Software dimming is unavailable on KDE.
 - tuned-ppd or power-profiles-daemon may change the profile or EPP on AC-power changes; Avocontrol follows such external profile changes.
 - A language change takes effect after Avocontrol restarts.
+- OLED care cannot trigger the panel's own firmware compensation the way the OSD "Pixel Cleaning" of ASUS OLED monitors does; laptop panels expose no such interface. Pixel Refresh therefore runs a pattern and then switches the panel off, so the panel's built-in off-cycle compensation can run. Pixel Shift needs GNOME and becomes active after the next login following the first installation.
 
 ## Optional Cardwire backend
 

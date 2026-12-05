@@ -210,6 +210,14 @@ sudo install -m 0644 "$SRC/data/io.github.breitmann177.Avocontrol.desktop" /usr/
 sudo install -D -m 0644 "$SRC/data/io.github.breitmann177.Avocontrol.svg" /usr/share/icons/hicolor/scalable/apps/io.github.breitmann177.Avocontrol.svg
 sudo gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 
+if command -v gnome-shell >/dev/null; then
+    green "$(t "GNOME-Erweiterung für OLED Pixel Shift" "GNOME extension for OLED Pixel Shift")"
+    EXT=avocontrol-pixelshift@breitmann177.github.io
+    sudo rm -rf "/usr/share/gnome-shell/extensions/$EXT"
+    sudo install -d -m 0755 "/usr/share/gnome-shell/extensions/$EXT"
+    sudo install -m 0644 "$SRC/data/gnome-extension/$EXT/"{metadata.json,extension.js} "/usr/share/gnome-shell/extensions/$EXT/"
+fi
+
 if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && command -v gnome-extensions >/dev/null; then
     green "$(t "GNOME AppIndicator-Erweiterung für das Tray-Icon aktivieren" "Enabling the GNOME AppIndicator extension for the tray icon")"
     gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com 2>/dev/null \

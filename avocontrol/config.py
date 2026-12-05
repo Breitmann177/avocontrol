@@ -135,6 +135,11 @@ DEFAULTS = {
         "auto_eco_battery": False,
         "slash_off_battery": True,
     },
+    "oled": {
+        "pixel_shift": None,         # None = noch nie gewählt → bei OLED-Panels automatisch an
+        "protect": False,            # OLED-Schutz (GNOME-Einstellungen)
+        "saved": {},                 # Originalwerte, die der OLED-Schutz überschrieben hat
+    },
     "factory": {},                   # Werkskurven je Plattformprofil (PWM), automatisch erfasst
     "tcc_default": None,             # ursprünglicher TCC-Offset
 }

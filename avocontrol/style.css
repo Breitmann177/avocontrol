@@ -210,3 +210,6 @@ label.gh-version.update { color: #FF2020; }
 
 /* ---------- Extra-Fenster ---------- */
 entry.gh-entry { background-color: #2E2E2E; color: #F0F0F0; border: 1px solid #373737; border-radius: 5px; min-height: 26px; }
+
+/* Hinweis im Pixel-Refresh-Vollbild */
+label.gh-osd { background: rgba(0, 0, 0, 0.75); color: #f0f0f0; padding: 10px 18px; border-radius: 10px; }

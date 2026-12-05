@@ -15,6 +15,9 @@ sudo rm -f /usr/local/bin/avocontrol \
     /usr/share/applications/io.github.breitmann177.Avocontrol.desktop \
     /usr/share/icons/hicolor/scalable/apps/io.github.breitmann177.Avocontrol.svg
 sudo udevadm control --reload-rules
+EXT=avocontrol-pixelshift@breitmann177.github.io
+gnome-extensions disable "$EXT" 2>/dev/null || true
+sudo rm -rf "/usr/share/gnome-shell/extensions/$EXT"
 rm -f "$HOME/.config/autostart/avocontrol.desktop" "$HOME/.config/environment.d/90-avocontrol.conf" \
     "$HOME/.config/systemd/user-environment-generators/90-avocontrol"
 systemctl --user daemon-reload || true

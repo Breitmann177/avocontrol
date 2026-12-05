@@ -347,4 +347,23 @@ EN = {
     "Standardbelegung": "Default",
     "Beende Dienste": "Stopping services",
     "Starte Dienste": "Starting services",
+    "Pixel Shift ist nach dem nächsten Ab- und Anmelden aktiv": "Pixel Shift becomes active after you log out and back in",
+    "Pixel Shift gibt es nur unter GNOME": "Pixel Shift is only available on GNOME",
+    "Pixel-Shift-Erweiterung fehlt – bitte install.sh erneut ausführen":
+        "The Pixel Shift extension is missing – please run install.sh again",
+    "GNOME-Einstellungen nicht gefunden": "GNOME settings not found",
+    "Pixel-Refresh": "Pixel Refresh",
+    "Pixel-Refresh läuft (ca. 6 Minuten). Taste oder Klick bricht ab.":
+        "Pixel Refresh is running (about 6 minutes). Press a key or click to stop.",
+    "Pixel-Refresh läuft": "Pixel Refresh is running",
+    "OLED-Pflege": "OLED care",
+    "OLED-Pflege (kein OLED-Panel erkannt)": "OLED care (no OLED panel detected)",
+    "Pixel Shift: Bild alle 3 Minuten um 1–2 Pixel verschieben": "Pixel Shift: move the picture by 1–2 pixels every 3 minutes",
+    "OLED-Schutz: Bildschirm nach 3 Minuten aus, dunkles Design, Dock ausblenden":
+        "OLED protection: screen off after 3 minutes, dark style, hide the dock",
+    "Pixel-Refresh: 6 Minuten Muster, danach geht der Bildschirm aus. Empfohlen alle paar Stunden Nutzung, am Netzteil.":
+        "Pixel Refresh: a 6-minute pattern, then the screen turns off. Recommended every few hours of use, on AC power.",
+    "Pixel-Refresh starten": "Start Pixel Refresh",
+    "Panel: {name}": "Panel: {name}",
+    "Pixel-Refresh abgebrochen": "Pixel Refresh stopped",
 }

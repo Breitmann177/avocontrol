@@ -7,6 +7,7 @@ from gi.repository import Gtk
 
 from . import hardware as hw
 from . import i18n
+from . import oled
 from .i18n import N_, _
 from .widgets import Dropdown, Scale, SmallButton, check, icon, label
 
@@ -65,6 +66,7 @@ class ExtraWindow(Gtk.Window):
         self.set_child(scroll)
         self._bindings()
         self._backlight()
+        self._oled()
         self._other()
         self._services()
 
@@ -185,6 +187,46 @@ class ExtraWindow(Gtk.Window):
                 detail = res if isinstance(res, Exception) else (res[1].splitlines() or [""])[-1]
                 self.ctl.toast(_("Laptopbeleuchtung: {message}").format(message=detail))
         hw.run_async(lambda: hw.run(["asusctl", "aura", "power", "keyboard", *flags]), done)
+
+    # ------------------------------------------------------------ OLED-Pflege
+    def _oled(self):
+        names = oled.panel_names()
+        panel = oled.is_oled()
+        head = _("OLED-Pflege") if panel else _("OLED-Pflege (kein OLED-Panel erkannt)")
+        self.box.append(title("screen", head))
+        o = self.cfg["oled"]
+        gnome = oled.is_gnome()
+
+        shift = check(_("Pixel Shift: Bild alle 3 Minuten um 1–2 Pixel verschieben"),
+                      bool(o.get("pixel_shift")), self.ctl.set_pixel_shift)
+        shift.set_sensitive(gnome)
+        if not gnome:
+            shift.set_tooltip_text(_("Pixel Shift gibt es nur unter GNOME"))
+        self.box.append(shift)
+
+        protect = check(_("OLED-Schutz: Bildschirm nach 3 Minuten aus, dunkles Design, Dock ausblenden"),
+                        bool(o.get("protect")), self.ctl.set_oled_protect)
+        protect.set_sensitive(gnome)
+        self.box.append(protect)
+
+        row = Gtk.Box(spacing=8, margin_top=4)
+        info = label(_("Pixel-Refresh: 6 Minuten Muster, danach geht der Bildschirm aus. "
+                       "Empfohlen alle paar Stunden Nutzung, am Netzteil."), "gh-dim-label", wrap=True, hexpand=True)
+        row.append(info)
+        btn = SmallButton(_("Pixel-Refresh starten"), "screen")
+        btn.connect("clicked", self._pixel_refresh)
+        row.append(btn)
+        self.box.append(row)
+        if names:
+            self.box.append(label(_("Panel: {name}").format(name=", ".join(names)), "gh-dim-label"))
+
+    def _pixel_refresh(self, *_a):
+        app = self.get_transient_for().get_application()
+
+        def done(completed):
+            if not completed:
+                self.ctl.toast(_("Pixel-Refresh abgebrochen"))
+        oled.PixelRefreshWindow(app, done).present()
 
     # -------------------------------------------------------------- Sonstiges
     def _other(self):

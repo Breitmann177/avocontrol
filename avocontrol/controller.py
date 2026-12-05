@@ -9,6 +9,7 @@ from pathlib import Path
 from gi.repository import Gio, GLib
 
 from . import hardware as hw
+from . import oled
 from . import i18n
 from .config import DEFAULTS, FANS, pwm_to_rpm, rpm_to_pwm
 from .display import Display
@@ -78,6 +79,8 @@ class Controller:
 
     # ------------------------------------------------------------------ Start
     def startup(self, apply=True):
+        if apply and not self.dry_run:
+            self._oled_startup()
         t = self.sensors.read()
         self.telemetry, self.on_ac = t, t.on_ac
         self._capture_factory()
@@ -640,6 +643,32 @@ class Controller:
             k["brightness"] = brightness
         self.cfg["kbd"] = k
         self.apply_kbd(with_brightness=bool(brightness))
+
+    # ------------------------------------------------------------- OLED-Pflege
+    def _oled_startup(self):
+        """Pixel Shift wie bei ASUS OLED Care standardmäßig an, wenn ein OLED-Panel erkannt wird."""
+        o = self.cfg["oled"]
+        if o.get("pixel_shift") is None:
+            o["pixel_shift"] = oled.is_oled() and oled.is_gnome()
+            self.cfg["oled"] = o
+        if o["pixel_shift"] and oled.is_gnome() and not oled.pixel_shift_enabled():
+            oled.set_pixel_shift(True)
+
+    def set_pixel_shift(self, enabled):
+        o = self.cfg["oled"]
+        o["pixel_shift"] = enabled
+        self.cfg["oled"] = o
+        ok, msg = oled.set_pixel_shift(enabled)
+        if not ok:
+            self.toast(msg)
+        elif enabled and oled.extension_state() == "unknown":
+            self.toast(_("Pixel Shift ist nach dem nächsten Ab- und Anmelden aktiv"))
+
+    def set_oled_protect(self, enabled):
+        o = self.cfg["oled"]
+        o["protect"] = enabled
+        o["saved"] = oled.set_protection(enabled, dict(o.get("saved") or {}))
+        self.cfg["oled"] = o
 
     def set_fn_lock(self, enabled, quiet=False):
         self.cfg["fn_lock"] = enabled
