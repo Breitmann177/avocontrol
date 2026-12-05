@@ -53,10 +53,10 @@ case $PM in
     apt)
         PKGS=(python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-graphene-1.0 python3-evdev colord
               wireplumber playerctl)
+        sudo apt-get update
         # Ab Ubuntu 24.04 / Debian 12 ist pkexec ein eigenes Paket, davor heißt es policykit-1
         if apt-cache show pkexec >/dev/null 2>&1; then PKGS+=(polkitd pkexec); else PKGS+=(policykit-1); fi
         [[ $GNOME == 1 ]] && ! dpkg -s ubuntu-desktop >/dev/null 2>&1 && PKGS+=(gnome-shell-extension-appindicator)
-        sudo apt-get update
         sudo apt-get install -y "${PKGS[@]}" ;;
     pacman)
         PKGS=(python python-gobject gtk4 libadwaita python-evdev colord polkit wireplumber playerctl)
