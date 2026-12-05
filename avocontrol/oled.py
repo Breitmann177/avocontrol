@@ -18,7 +18,8 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
-from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+gi.require_version("Graphene", "1.0")
+from gi.repository import Gdk, Gio, GLib, Graphene, Gtk  # noqa: E402
 
 from .i18n import _  # noqa: E402
 
@@ -98,6 +99,30 @@ def set_pixel_shift(enabled):
     if enabled and s.get_boolean("disable-user-extensions"):
         s.set_boolean("disable-user-extensions", False)
     return True, None
+
+
+def _shell_extensions(method):
+    """Erweiterung direkt in der laufenden GNOME Shell ein-/ausschalten (wirkt sofort)."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        res = bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
+                            "org.gnome.Shell.Extensions", method, GLib.Variant("(s)", (EXTENSION_UUID,)),
+                            None, Gio.DBusCallFlags.NONE, 2000, None)
+        return bool(res.unpack()[0])
+    except GLib.Error:
+        return False
+
+
+def pause_pixel_shift():
+    """Für den Pixel-Refresh anhalten. → True, wenn danach wieder einzuschalten ist."""
+    if not is_gnome() or extension_state() != "active":
+        return False
+    return _shell_extensions("DisableExtension") or set_pixel_shift(False)[0]
+
+
+def resume_pixel_shift():
+    if not _shell_extensions("EnableExtension"):
+        set_pixel_shift(True)
 
 
 def extension_state():
@@ -183,21 +208,37 @@ def refresh_frame(t, w, h):
     return rects
 
 
+class RefreshArea(Gtk.Widget):
+    """Zeichnet das Muster über die Grafikkarte (Render-Knoten statt Cairo), Bild für Bild
+    im Takt des Bildschirms – flüssig auch bei 240 Hz."""
+
+    def __init__(self, start):
+        super().__init__(hexpand=True, vexpand=True)
+        self.start = start
+
+    def do_snapshot(self, snapshot):
+        w, h = self.get_width(), self.get_height()
+        rgba, rect = Gdk.RGBA(), Graphene.Rect()
+        for r, g, b, x, y, rw, rh in refresh_frame(time.monotonic() - self.start, w, h):
+            rgba.red, rgba.green, rgba.blue, rgba.alpha = r, g, b, 1.0
+            snapshot.append_color(rgba, rect.init(x, y, rw, rh))
+
+
 class PixelRefreshWindow(Gtk.Window):
-    """Vollbild-Pixel-Refresh. Taste oder Klick bricht ab; am Ende geht das Panel aus."""
+    """Vollbild-Pixel-Refresh. Taste oder Klick bricht ab; am Ende geht das Panel aus.
+    Währenddessen: Bildschirm-Abschaltung gesperrt und Pixel Shift pausiert (sonst wäre das
+    Fenster um bis zu 2 Pixel verschoben und am Rand bliebe der Desktop sichtbar)."""
 
     def __init__(self, app, on_done=None, seconds=REFRESH_SECONDS):
         super().__init__(application=app, title=_("Pixel-Refresh"), decorated=False)
         self.on_done, self.seconds = on_done, seconds
         self.start = time.monotonic()
         self.finished = False
-        area = Gtk.DrawingArea(hexpand=True, vexpand=True)
-        area.set_draw_func(self._draw)
-        self.area = area
+        self.area = RefreshArea(self.start)
         self.hint = Gtk.Label(label=_("Pixel-Refresh läuft (ca. 6 Minuten). Taste oder Klick bricht ab."))
         self.hint.add_css_class("gh-osd")
         overlay = Gtk.Overlay()
-        overlay.set_child(area)
+        overlay.set_child(self.area)
         self.hint.set_valign(Gtk.Align.END)
         self.hint.set_margin_bottom(40)
         overlay.add_overlay(self.hint)
@@ -209,35 +250,31 @@ class PixelRefreshWindow(Gtk.Window):
         click.connect("pressed", lambda *_a: self.stop(False))
         self.add_controller(click)
         self.cookie = app.inhibit(self, Gtk.ApplicationInhibitFlags.IDLE, _("Pixel-Refresh läuft"))
-        self.cursor_hidden = Gdk.Cursor.new_from_name("none", None)
-        self.set_cursor(self.cursor_hidden)
-        self.timer = GLib.timeout_add(40, self._tick)
+        self.shift_paused = pause_pixel_shift()
+        self.set_cursor(Gdk.Cursor.new_from_name("none", None))
+        self.tick = self.area.add_tick_callback(self._tick)
         GLib.timeout_add_seconds(5, lambda: (self.hint.set_visible(False), False)[1])
         self.fullscreen()
 
-    def _tick(self):
+    def _tick(self, area, _clock):
         if time.monotonic() - self.start >= self.seconds:
             self.stop(True)
-            return False
-        self.area.queue_draw()
-        return True
-
-    def _draw(self, _area, cr, w, h):
-        for r, g, b, x, y, rw, rh in refresh_frame(time.monotonic() - self.start, w, h):
-            cr.set_source_rgb(r, g, b)
-            cr.rectangle(x, y, rw, rh)
-            cr.fill()
+            return GLib.SOURCE_REMOVE
+        area.queue_draw()
+        return GLib.SOURCE_CONTINUE
 
     def stop(self, completed):
         if self.finished:
             return
         self.finished = True
-        if self.timer:
-            GLib.source_remove(self.timer)
-            self.timer = 0
+        if self.tick:
+            self.area.remove_tick_callback(self.tick)
+            self.tick = 0
         if self.cookie:
             self.get_application().uninhibit(self.cookie)
             self.cookie = 0
+        if self.shift_paused:
+            resume_pixel_shift()
         self.close()
         if completed:
             # Panel aus: die Firmware des OLED-Panels gleicht im ausgeschalteten Zustand selbst aus
