@@ -23,6 +23,8 @@ import sys
 
 ETC_DIR = "/etc/avocontrol"
 CHARGE_FILE = os.path.join(ETC_DIR, "charge_limit")
+# Zuletzt gesetzte Tastaturbeleuchtung: --restore setzt sie beim Booten schon vor dem Login
+KBD_FILE = os.path.join(ETC_DIR, "keyboard.json")
 
 ARMOURY = "/sys/class/firmware-attributes/asus-armoury/attributes"
 NB_WMI = "/sys/devices/platform/asus-nb-wmi"
@@ -721,6 +723,8 @@ def op_aura(a):
             led_done = True
         except OpError:
             pass
+    if done or led_done:
+        _save_kbd(mode, r, g, b, speed, brightness)
     if not done:
         # Tastatur ohne RGB (viele TUF/Vivobook/Zenbook): nur die Helligkeit zählt
         if led_done:
@@ -730,6 +734,27 @@ def op_aura(a):
         raise OpError(T("keine ASUS-Tastaturbeleuchtung gefunden"))
     return (T("Modus {mode}, #{color}", mode=mode, color=f"{r:02x}{g:02x}{b:02x}")
             + (T(", Helligkeit {brightness}", brightness=brightness) if brightness is not None else ""))
+
+
+def _save_kbd(mode, r, g, b, speed, brightness):
+    """Letzten Tastaturzustand für --restore merken (Helligkeit bleibt, wenn nur die Farbe kam)."""
+    try:
+        with open(KBD_FILE) as f:
+            old = json.load(f)
+    except (OSError, ValueError):
+        old = {}
+    if brightness is None:
+        brightness = old.get("brightness") if isinstance(old, dict) else None
+    state = {"mode": mode, "r": r, "g": g, "b": b, "speed": speed}
+    if brightness is not None:
+        state["brightness"] = brightness
+    try:
+        os.makedirs(ETC_DIR, exist_ok=True)
+        with open(KBD_FILE + ".tmp", "w") as f:
+            json.dump(state, f)
+        os.replace(KBD_FILE + ".tmp", KBD_FILE)
+    except OSError:
+        pass
 
 
 # ----------------------------------------------------------------------------
@@ -1077,6 +1102,8 @@ OPS = {
 
 
 def restore():
+    """Beim Booten/Aufwachen (systemd, vor dem Login): Ladelimit und Tastaturbeleuchtung setzen."""
+    rc = 0
     v = _read(CHARGE_FILE)
     if v and v.isdigit():
         try:
@@ -1084,8 +1111,18 @@ def restore():
             print(f"charge limit {v}% restored")
         except OpError as e:
             print(f"error: {e}", file=sys.stderr)
-            return 1
-    return 0
+            rc = 1
+    try:
+        with open(KBD_FILE) as f:
+            kbd = json.load(f)
+    except (OSError, ValueError):
+        kbd = None
+    if isinstance(kbd, dict):
+        try:
+            print("keyboard restored: " + op_aura(kbd))
+        except OpError as e:
+            print(f"keyboard: {e}", file=sys.stderr)
+    return rc
 
 
 def main():

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Avocontrol – installer for Fedora (Wayland, GNOME/KDE)
+# Avocontrol – installer for Fedora, Ubuntu, Linux Mint, Debian, Arch and openSUSE
 # Run as a normal user:  ./install.sh   (asks for sudo once)
 set -euo pipefail
 
@@ -19,9 +19,16 @@ if [[ $EUID -eq 0 ]]; then
       "Please run as a normal user (not with sudo) – the script asks for sudo itself."; echo
     exit 1
 fi
-if ! grep -qi fedora /etc/os-release; then
-    warn "$(t "Kein Fedora erkannt – das Skript ist für Fedora geschrieben, fahre trotzdem fort." \
-              "Fedora not detected – this script is written for Fedora, continuing anyway.")"
+. /etc/os-release 2>/dev/null || true
+DISTRO="${PRETTY_NAME:-Linux}"
+if command -v dnf >/dev/null; then PM=dnf
+elif command -v apt-get >/dev/null; then PM=apt
+elif command -v pacman >/dev/null; then PM=pacman
+elif command -v zypper >/dev/null; then PM=zypper
+else
+    warn "$(t "Keine unterstützte Paketverwaltung gefunden (dnf, apt, pacman, zypper)." \
+              "No supported package manager found (dnf, apt, pacman, zypper).")"
+    exit 1
 fi
 VENDOR="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)"
 if [[ "$VENDOR" != *ASUS* ]]; then
@@ -30,20 +37,55 @@ if [[ "$VENDOR" != *ASUS* ]]; then
     read -r -p "$(t "Trotzdem installieren? [j/N] " "Install anyway? [y/N] ")" ans
     [[ "$ans" =~ ^[jJyY]$ ]] || exit 1
 fi
-if ! id -nG "$USER" | grep -qw wheel; then
-    warn "$(t "Nutzer $USER ist nicht in der Gruppe 'wheel' – Hardware-Änderungen fragen dann nach dem Passwort." \
-              "User $USER is not in the 'wheel' group – hardware changes will ask for the password.")"
+# Admin-Gruppe: wheel (Fedora, Arch, openSUSE) oder sudo/admin (Ubuntu, Mint, Debian)
+if ! id -nG "$USER" | grep -qwE 'wheel|sudo|admin'; then
+    warn "$(t "Nutzer $USER ist in keiner Admin-Gruppe (wheel/sudo) – Hardware-Änderungen fragen dann nach dem Passwort." \
+              "User $USER is in no admin group (wheel/sudo) – hardware changes will ask for the password.")"
 fi
 
-green "$(t "Abhängigkeiten installieren (dnf)" "Installing dependencies (dnf)")"
-PKGS=(python3 python3-gobject gtk4 libadwaita python3-evdev colord polkit
-      gnome-shell-extension-appindicator wireplumber playerctl)
-sudo dnf install -y "${PKGS[@]}"
+green "$(t "Abhängigkeiten installieren ($DISTRO, $PM)" "Installing dependencies ($DISTRO, $PM)")"
+GNOME=0; [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && GNOME=1
+case $PM in
+    dnf)
+        PKGS=(python3 python3-gobject gtk4 libadwaita python3-evdev colord polkit wireplumber playerctl)
+        [[ $GNOME == 1 ]] && PKGS+=(gnome-shell-extension-appindicator)
+        sudo dnf install -y "${PKGS[@]}" ;;
+    apt)
+        PKGS=(python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-graphene-1.0 python3-evdev colord
+              wireplumber playerctl)
+        # Ab Ubuntu 24.04 / Debian 12 ist pkexec ein eigenes Paket, davor heißt es policykit-1
+        if apt-cache show pkexec >/dev/null 2>&1; then PKGS+=(polkitd pkexec); else PKGS+=(policykit-1); fi
+        [[ $GNOME == 1 ]] && ! dpkg -s ubuntu-desktop >/dev/null 2>&1 && PKGS+=(gnome-shell-extension-appindicator)
+        sudo apt-get update
+        sudo apt-get install -y "${PKGS[@]}" ;;
+    pacman)
+        PKGS=(python python-gobject gtk4 libadwaita python-evdev colord polkit wireplumber playerctl)
+        [[ $GNOME == 1 ]] && PKGS+=(gnome-shell-extension-appindicator)
+        sudo pacman -S --needed --noconfirm "${PKGS[@]}" ;;
+    zypper)
+        PKGS=(python3 python3-gobject python3-gobject-Gdk typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1
+              typelib-1_0-Graphene-1_0 python3-evdev colord polkit wireplumber playerctl)
+        [[ $GNOME == 1 ]] && PKGS+=(gnome-shell-extension-appindicator)
+        sudo zypper --non-interactive install "${PKGS[@]}" ;;
+esac
 
+# Die Oberfläche braucht libadwaita 1.5 oder neuer (Fedora 40+, Ubuntu 24.04+, Mint 22+, Debian 13+)
+if ! /usr/bin/python3 -I -c 'import gi, sys; gi.require_version("Adw", "1"); from gi.repository import Adw; sys.exit(0 if (Adw.get_major_version(), Adw.get_minor_version()) >= (1, 5) else 1)' 2>/dev/null; then
+    warn "$(t "libadwaita 1.5 oder neuer fehlt. Bitte eine neuere Version der Distribution verwenden (z. B. Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40)." \
+              "libadwaita 1.5 or newer is missing. Please use a newer release of your distribution (for example Ubuntu 24.04, Linux Mint 22, Debian 13, Fedora 40).")"
+    exit 1
+fi
+
+# asusctl/supergfxctl sind optional: Avocontrol schreibt direkt über die Kernel-Schnittstellen.
 if ! command -v asusctl >/dev/null || ! command -v supergfxctl >/dev/null; then
-    green "$(t "asusctl/supergfxctl fehlen – asus-linux COPR aktivieren" "asusctl/supergfxctl missing – enabling the asus-linux COPR")"
-    sudo dnf copr enable -y lukenukem/asus-linux
-    sudo dnf install -y asusctl supergfxctl
+    if [[ $PM == dnf ]]; then
+        green "$(t "asusctl/supergfxctl fehlen – asus-linux COPR aktivieren" "asusctl/supergfxctl missing – enabling the asus-linux COPR")"
+        sudo dnf copr enable -y lukenukem/asus-linux
+        sudo dnf install -y asusctl supergfxctl
+    else
+        warn "$(t "asusctl/supergfxctl nicht installiert (optional). Anleitung für $DISTRO: https://asus-linux.org" \
+                  "asusctl/supergfxctl not installed (optional). Instructions for $DISTRO: https://asus-linux.org")"
+    fi
 fi
 
 # Umstieg vom früheren Namen „G-Helper Linux“: alte Installation entfernen, Ladelimit und Autostart
@@ -76,7 +118,6 @@ Name=Avocontrol
 Exec=avocontrol --hidden
 Icon=io.github.breitmann177.Avocontrol
 X-GNOME-Autostart-enabled=true
-X-GNOME-Autostart-Delay=3
 NoDisplay=false
 Terminal=false
 EOF
@@ -114,7 +155,7 @@ exec /usr/bin/python3 -m avocontrol "\$@"
 EOF
 sudo chmod 0755 /usr/local/bin/avocontrol
 
-green "$(t "Polkit-Aktion und -Regel (kein Passwort für wheel)" "Polkit action and rule (no password for wheel)")"
+green "$(t "Polkit-Aktion und -Regel (kein Passwort für Admin-Gruppe)" "Polkit action and rule (no password for the admin group)")"
 sudo install -m 0644 "$SRC/data/io.github.breitmann177.avocontrol.policy" /usr/share/polkit-1/actions/
 sudo install -m 0644 "$SRC/data/49-avocontrol.rules" /etc/polkit-1/rules.d/
 

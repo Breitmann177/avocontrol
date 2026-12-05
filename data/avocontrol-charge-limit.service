@@ -1,6 +1,8 @@
 [Unit]
-Description=Avocontrol: Akku-Ladelimit wiederherstellen
-After=multi-user.target asusd.service suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+Description=Avocontrol: restore charge limit and keyboard lighting
+# Vor dem Anmeldebildschirm, nach asusd (der beim Start eigene Tastaturwerte setzt)
+After=asusd.service systemd-udev-trigger.service suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+Before=display-manager.service
 
 [Service]
 Type=oneshot

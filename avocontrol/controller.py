@@ -85,7 +85,9 @@ class Controller:
         self.refresh_gpu(self._apply_eco_after_reboot if apply and not self.dry_run else None)
         if not apply:
             return
-        if self.cfg["autostart"] and not self.autostart_enabled():
+        # Ältere Versionen starteten erst 3 s nach dem Anmelden (X-GNOME-Autostart-Delay)
+        if self.cfg["autostart"] and (not self.autostart_enabled()
+                                      or "Autostart-Delay" in AUTOSTART.read_text(errors="replace")):
             self.set_autostart(True)
         if self.helper.installed or self.dry_run:
             self.apply_mode()
@@ -676,7 +678,7 @@ class Controller:
             AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
             AUTOSTART.write_text(
                 "[Desktop Entry]\nType=Application\nName=Avocontrol\nExec=avocontrol --hidden\n"
-                "Icon=io.github.breitmann177.Avocontrol\nX-GNOME-Autostart-enabled=true\nX-GNOME-Autostart-Delay=3\n"
+                "Icon=io.github.breitmann177.Avocontrol\nX-GNOME-Autostart-enabled=true\n"
                 "NoDisplay=false\nTerminal=false\n")
         elif AUTOSTART.exists():
             AUTOSTART.unlink()

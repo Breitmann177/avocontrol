@@ -1,8 +1,9 @@
-// Avocontrol: lokale, aktive Admin-Nutzer (Gruppe wheel) dürfen den
-// Hardware-Helfer ohne Passwort-Abfrage ausführen.
+// Avocontrol: lokale, aktive Admin-Nutzer dürfen den Hardware-Helfer ohne Passwort-Abfrage
+// ausführen. Admin-Gruppe: wheel (Fedora, Arch, openSUSE), sudo (Ubuntu, Mint, Debian), admin (ältere Ubuntu).
 polkit.addRule(function (action, subject) {
     if (action.id == "io.github.breitmann177.avocontrol.helper" &&
-        subject.local && subject.active && subject.isInGroup("wheel")) {
+        subject.local && subject.active &&
+        (subject.isInGroup("wheel") || subject.isInGroup("sudo") || subject.isInGroup("admin"))) {
         return polkit.Result.YES;
     }
 });

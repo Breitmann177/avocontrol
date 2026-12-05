@@ -88,6 +88,9 @@ class GHelperApp(Adw.Application):
         ctl.ask_eco_busy = self.ask_eco_busy
         ctl.ask_restart_app = self.ask_restart_app
 
+        # Tastenkürzel zuerst: sie funktionieren dann schon, während das Fenster noch aufgebaut wird
+        self.hotkeys = Hotkeys(lambda: self.cfg["keybinds"], self.on_hotkey)
+
         win = Adw.ApplicationWindow(application=self, resizable=False)
         win.add_css_class("avocontrol")
         win.set_title(f"Avocontrol - {hw.model_title()}")
@@ -102,8 +105,6 @@ class GHelperApp(Adw.Application):
         outer.append(self.main)
         self.toasts.set_child(outer)
         win.set_content(self.toasts)
-
-        self.hotkeys = Hotkeys(lambda: self.cfg["keybinds"], self.on_hotkey)
 
         icon_path = str(HERE / "icons" / "tray")
         self.tray = Tray("avocontrol", icon_path, "Avocontrol", self.toggle_window, self._tray_items)

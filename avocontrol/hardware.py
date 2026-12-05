@@ -676,8 +676,39 @@ def versions():
     return info
 
 
+UPGRADE_COMMANDS = {
+    "dnf": "sudo dnf upgrade asusctl supergfxctl kernel",
+    "apt": "sudo apt update && sudo apt upgrade",
+    "pacman": "sudo pacman -Syu",
+    "zypper": "sudo zypper update",
+}
+
+
+def package_manager():
+    """Paketverwaltung der Distribution (Fedora, Ubuntu/Mint/Debian, Arch, openSUSE) oder None."""
+    for name, binary in (("dnf", "dnf"), ("apt", "apt-get"), ("pacman", "pacman"), ("zypper", "zypper")):
+        if shutil.which(binary):
+            return name
+    return None
+
+
 def check_updates():
-    ok, out = run(["dnf", "-q", "check-update", "asusctl", "supergfxctl", "kernel"], timeout=120)
-    # dnf check-update: rc 100 = Updates vorhanden, 0 = keine
-    lines = [l for l in out.splitlines() if l.strip() and not l.startswith(("Last metadata", "Letzte"))]
-    return lines
+    """→ (Zeilen mit Updates für Kernel/asusctl/supergfxctl, Befehl zum Aktualisieren oder None)."""
+    pm = package_manager()
+    watch = ("kernel", "linux-image", "linux-generic", "linux", "asusctl", "supergfxctl")
+    if pm == "dnf":
+        ok, out = run(["dnf", "-q", "check-update", "asusctl", "supergfxctl", "kernel"], timeout=120)
+        # dnf check-update: rc 100 = Updates vorhanden, 0 = keine
+        lines = [l for l in out.splitlines() if l.strip() and not l.startswith(("Last metadata", "Letzte"))]
+    elif pm == "apt":
+        ok, out = run(["apt", "list", "--upgradable"], timeout=60)      # nutzt den vorhandenen Paket-Cache
+        lines = [l for l in out.splitlines() if "/" in l and l.split("/", 1)[0].startswith(watch)]
+    elif pm == "pacman":
+        ok, out = run(["checkupdates"] if shutil.which("checkupdates") else ["pacman", "-Qu"], timeout=120)
+        lines = [l for l in out.splitlines() if l.split(" ", 1)[0] in watch or l.startswith("linux ")]
+    elif pm == "zypper":
+        ok, out = run(["zypper", "-q", "list-updates"], timeout=120)
+        lines = [l for l in out.splitlines() if any(f"| {w}" in l for w in ("kernel-default", "asusctl", "supergfxctl"))]
+    else:
+        lines = []
+    return lines, UPGRADE_COMMANDS.get(pm)

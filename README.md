@@ -2,13 +2,15 @@
 
 <p align="center"><img src="data/io.github.breitmann177.Avocontrol.svg" width="112" alt="Avocontrol"></p>
 
-**English** | [Deutsch](README.de.md)
-
 <p align="center">
-  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Linux-Download-333333" alt="Download for Linux"></a>
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Download-Linux-3f7d2c?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux"></a>
+  &nbsp;
+  <a href="https://github.com/seerge/g-helper/releases/latest"><img src="https://img.shields.io/badge/Download-Windows-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
 </p>
 
-An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops on Fedora (Wayland, GNOME or KDE), written in Python 3 with PyGObject, GTK4 and Libadwaita. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports.
+<p align="center"><sub>Avocontrol runs on Linux. On Windows, use the original <a href="https://github.com/seerge/g-helper">G-Helper</a> by seerge, which Avocontrol is modelled on.</sub></p>
+
+An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops on Linux (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE; GNOME, KDE or Cinnamon), written in Python 3 with PyGObject, GTK4 and Libadwaita. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports.
 
 > **Note:** This project is not affiliated with ASUS or seerge/G-Helper. It writes power, fan and battery settings directly to the hardware. Use it at your own risk; see the warranty disclaimer of the GPL-3.0.
 
@@ -19,7 +21,7 @@ Private releases require a GitHub account with access to this repository.
 - Performance modes Silent, Balanced and Turbo, plus custom modes, each with platform profile, EPP, CPU boost, power limits, CPU temperature limit and fan curves
 - GPU modes Eco, Standard, Ultimate (MUX, only where available and enabled) and Optimized (Eco on battery, Standard on AC)
 - Display refresh rate (Auto / lowest / highest rate of the panel), flicker-free software dimming, color temperature and an sRGB gamut profile
-- Keyboard lighting (mode, color, brightness, power states), Slash Lighting and FN-Lock where the hardware supports them
+- Keyboard lighting (mode, color, brightness, power states), restored at boot before the login screen; Slash Lighting and FN-Lock where the hardware supports them
 - Battery charge limit with restoration after boot and resume, and a one-time charge to 100%
 - Configurable keys (ROG/M4, Fn+F5, Copilot, …), tray icon and autostart
 - User interface in German and English with automatic language detection
@@ -44,13 +46,32 @@ When reporting compatibility, include the model and the `[hw] …` line printed 
 
 ## Requirements
 
-- Fedora with Wayland (GNOME or KDE) on an ASUS laptop
+- An ASUS laptop with a current Linux distribution that ships **libadwaita 1.5 or newer**:
+
+  | Distribution | Supported releases | Package manager |
+  | --- | --- | --- |
+  | Fedora | 40 and newer | dnf |
+  | Ubuntu (and Kubuntu, Zorin OS, Pop!_OS) | 24.04 and newer | apt |
+  | Linux Mint | 22 and newer | apt |
+  | Debian | 13 (trixie) and newer | apt |
+  | Arch Linux, EndeavourOS, Manjaro | current | pacman |
+  | openSUSE Tumbleweed | current | zypper |
+
 - `sudo` rights for the installation
-- Dependencies installed by `install.sh` through dnf: `python3`, `python3-gobject`, `gtk4`, `libadwaita`, `python3-evdev`, `colord`, `polkit`, `gnome-shell-extension-appindicator`, `wireplumber`, `playerctl`, and `asusctl`/`supergfxctl` (from the `lukenukem/asus-linux` COPR if they are missing)
+- `install.sh` installs Python 3, PyGObject, GTK 4, libadwaita, python-evdev, colord, polkit/pkexec, WirePlumber and playerctl with your package manager (plus the AppIndicator extension on GNOME, except on Ubuntu where it is built in).
+- `asusctl`/`supergfxctl` are optional. On Fedora the installer adds them from the `lukenukem/asus-linux` COPR; on other distributions see [asus-linux.org](https://asus-linux.org). Avocontrol talks to the kernel interfaces directly, so all controls work without them.
 
 ## Installation
 
-Clone the repository (or extract the release archive) and run the installer as a normal user; it asks for `sudo` itself.
+Download **Avocontrol.tar.gz** with the Linux button above, extract it and run the installer as a normal user; it asks for `sudo` itself and picks the right package manager for your distribution.
+
+```bash
+tar xzf Avocontrol.tar.gz
+cd avocontrol
+./install.sh
+```
+
+Or clone the repository:
 
 ```bash
 git clone https://github.com/Breitmann177/avocontrol.git
@@ -60,7 +81,7 @@ cd avocontrol
 
 Log out and back in once so the tray icon and the ROG key work. To update, run `git pull` and `./install.sh` again.
 
-The installer copies the application to `/opt/avocontrol`, the privileged helper to `/usr/libexec/avocontrol`, and installs a Polkit action and rule, udev rules, a charge-limit service, a supergfxd drop-in, a session environment generator and a desktop entry. The Polkit rule lets **active local** members of the `wheel` group run the helper without a password; other users are asked for administrator authentication.
+The installer copies the application to `/opt/avocontrol`, the privileged helper to `/usr/libexec/avocontrol`, and installs a Polkit action and rule, udev rules, a boot service that restores the charge limit and keyboard lighting, a supergfxd drop-in, a session environment generator and a desktop entry. The Polkit rule lets **active local** members of the admin group (`wheel`, or `sudo` on Ubuntu, Mint and Debian) run the helper without a password; other users are asked for administrator authentication.
 
 ## Usage
 
@@ -118,7 +139,7 @@ Settings are stored per user in `~/.config/avocontrol/config.json` and are kept 
 - Firmware Eco refuses to switch while programs hold the NVIDIA GPU, while NVIDIA is the primary GPU or while an NVIDIA display output is in use. The helper does not kill processes; Avocontrol asks you to close them or to schedule Eco for the next restart.
 - The helper can start or stop only `asusd`, `supergfxd`, `tuned`, `tuned-ppd` and `power-profiles-daemon`.
 - Custom key commands are executed without a shell (split with `shlex`), as the user, not as root.
-- Avocontrol sends no data anywhere. The Updates button runs `asusctl info`, `supergfxctl -v` and `dnf check-update` locally.
+- Avocontrol sends no data anywhere. The Updates button runs `asusctl info`, `supergfxctl -v` and your package manager's update check locally.
 
 ## Known limitations
 
@@ -135,7 +156,7 @@ The following observations were recorded on the GU606AP with kernel 7.3.4 and as
 - The session environment generator selects Intel/Mesa for ordinary application launches in Hybrid mode. Processes that are already running need to be restarted to inherit those settings.
 - GNOME shows OSD feedback as notifications when layer-shell overlays are unavailable.
 - GNOME Night Light can overwrite gamma settings; the application reapplies its ramp periodically. Software dimming is unavailable on KDE.
-- Fedora's tuned-ppd may change the profile or EPP on AC-power changes; Avocontrol follows such external profile changes.
+- tuned-ppd or power-profiles-daemon may change the profile or EPP on AC-power changes; Avocontrol follows such external profile changes.
 - A language change takes effect after Avocontrol restarts.
 
 ## Optional Cardwire backend

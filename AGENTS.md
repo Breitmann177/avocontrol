@@ -7,3 +7,6 @@
 - A model loaded by a local LLM server (for example Ollama) can keep the GPU busy and block Eco even when no request is running; unload it before switching.
 - Live hardware tests need a safe moment for GPU switching and the installed, root-owned helper. Never run the helper from a user-writable source checkout.
 - User-visible text: German source strings in `_()` / `N_()`, English in `avocontrol/i18n.py`; helper messages in the `EN` table of `helper/avocontrol-helper`. Run `python3 -m unittest discover -s tests` before committing.
+- Documentation is English only (README.md); the app itself picks German or English from the system language.
+- `install.sh` supports dnf, apt, pacman and zypper and needs libadwaita ≥ 1.5. asusctl/supergfxctl stay optional; the Polkit rule accepts the `wheel`, `sudo` and `admin` groups.
+- The boot service (`avocontrol-charge-limit.service`, `avocontrol-helper --restore`) restores the charge limit and the last keyboard lighting from `/etc/avocontrol/` before the login screen.

@@ -392,13 +392,14 @@ class MainPanel(Gtk.Box):
             if isinstance(res, Exception):
                 self.ctl.toast(_("Aktualisierungen: {error}").format(error=res))
                 return
-            ver, ups = res
+            ver, (ups, upgrade_cmd) = res
             body = (f"Avocontrol {VERSION}\nasusctl {ver.get('asusctl', '–')}\n"
                     f"supergfxctl {ver.get('supergfxctl', '–')}\nKernel {ver.get('kernel')}\n\n")
             body += (_("Neue Updates:") + "\n" + "\n".join(ups[:12])) if ups else _("Keine Updates")
             if ups:
                 self.version_label.add_css_class("update")   # labelVersion.ForeColor = colorTurbo
-                body += "\n\nsudo dnf upgrade asusctl supergfxctl kernel"
+                if upgrade_cmd:
+                    body += "\n\n" + upgrade_cmd
             Gtk.AlertDialog(message=_("Aktualisierungen"), detail=body).show(self.get_root())
         hw.run_async(work, done)
 
