@@ -61,6 +61,19 @@ class FansPanel(Gtk.Box):
         self.boost_drop.set_margin_end(14)
         box.append(self.boost_drop)
 
+        row, _t, _r = section_header("gpu", _("Grafik"))
+        row.set_margin_top(8)
+        box.append(row)
+        floor = self.cfg["igpu_floor"]
+        self.igpu_cb = check(_("Flüssige 240 Hz (iGPU ≥ {mhz} MHz)").format(mhz=floor["mhz"]),
+                             floor["enabled"], self.ctl.set_igpu_floor)
+        self.igpu_cb.set_tooltip_text(_("Bei 240 Hz (Eco und Standard) hält die Intel-Grafik mindestens {mhz} MHz – "
+                                        "sonst fallen Bilder aus. Kein Mehrverbrauch im Leerlauf. "
+                                        "Bei 60 Hz oder ausgeschaltet gilt der ursprüngliche Wert.")
+                                      .format(mhz=floor["mhz"]))
+        self.igpu_cb.set_margin_start(14)
+        box.append(self.igpu_cb)
+
         row, _t, _r = section_header("cpu", _("Leistungsbegrenzung"))
         row.set_margin_top(8)
         box.append(row)

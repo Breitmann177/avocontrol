@@ -20,6 +20,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 ETC_DIR = "/etc/avocontrol"
 CHARGE_FILE = os.path.join(ETC_DIR, "charge_limit")
@@ -166,6 +167,8 @@ EN = {
     "ops muss eine Liste (≤64) sein": "ops must be a list (≤64)",
     "ungültiger Eintrag": "invalid entry",
     "unbekannte Operation": "unknown operation",
+    "ungültige Aktion {value}": "invalid action {value}",
+    "iGPU-Mindesttakt": "iGPU minimum frequency",
 }
 
 
@@ -1081,7 +1084,81 @@ def _blacklisted_nvidia():
                for t in cmd.split())
 
 
+# ----------------------------------------------------------------------------
+# iGPU-Mindesttakt (flüssige 240 Hz)
+# ----------------------------------------------------------------------------
+# Die Intel-Grafik taktet bei kurzer, stoßweiser Compositor-Last bis ~500 MHz herunter und
+# verpasst dann bei 240 Hz das 4,17-ms-Fenster (gemessen GU606AP: 26–29 % verlorene Frames bei
+# 500 MHz, 0,1–0,2 % ab 1000 MHz; Leerlauf unverändert, weil die GPU dann in RC6 schläft).
+# Der ursprüngliche Wert liegt in /run (tmpfs): ein Neustart setzt ihn ohnehin zurück.
+DRM_ROOT = "/sys/class/drm"
+RUN_DIR = "/run/avocontrol"
+IGPU_ORIG_FILE = os.path.join(RUN_DIR, "igpu_min_freq")
+IGPU_ORIG_SAMPLES = 6
+
+
+def _igpu_freq_files():
+    """Intel-GPU, die den eingebauten Bildschirm ansteuert → Pfade {min, max, rpn, rpe} oder None.
+    Nur Karten mit verbundenem eDP-Anschluss: hängt der Bildschirm an der dGPU (MUX), gibt es nichts zu tun."""
+    for conn in sorted(glob.glob(os.path.join(DRM_ROOT, "card*-eDP-*"))):
+        if _read(os.path.join(conn, "status")) != "connected":
+            continue
+        card = os.path.join(DRM_ROOT, os.path.basename(conn).split("-", 1)[0])
+        dev = os.path.join(card, "device")
+        if _read(os.path.join(dev, "vendor")) != "0x8086":
+            continue
+        driver = os.path.basename(os.path.realpath(os.path.join(dev, "driver")))
+        if driver == "xe":
+            # Render-GT = die mit Render-Engine (rcs); die Media-GT hat nur vcs/vecs
+            for gt in sorted(glob.glob(os.path.join(dev, "tile*", "gt*"))):
+                f = os.path.join(gt, "freq0")
+                if os.path.isdir(os.path.join(gt, "engines", "rcs")) and os.path.exists(os.path.join(f, "min_freq")):
+                    return {k: os.path.join(f, v) for k, v in
+                            (("min", "min_freq"), ("max", "max_freq"), ("rpn", "rpn_freq"), ("rpe", "rpe_freq"))}
+        elif driver == "i915" and os.path.exists(os.path.join(card, "gt_min_freq_mhz")):
+            return {k: os.path.join(card, v) for k, v in
+                    (("min", "gt_min_freq_mhz"), ("max", "gt_max_freq_mhz"),
+                     ("rpn", "gt_RPn_freq_mhz"), ("rpe", "gt_RP1_freq_mhz"))}
+    return None
+
+
+def op_igpu_min_freq(a):
+    """{"action": "boost", "value": MHz} hebt den Mindesttakt an (Originalwert wird einmal gemerkt),
+    {"action": "restore"} setzt den gemerkten Originalwert zurück (ohne gemerkten Wert: nichts zu tun)."""
+    action = a.get("action")
+    if action not in ("boost", "restore"):
+        raise OpError(T("ungültige Aktion {value}", value=repr(action)[:40]))
+    files = _igpu_freq_files()
+    if files is None:
+        return "no-igpu"
+    if action == "restore":
+        orig = _read(IGPU_ORIG_FILE)
+        if not (orig and orig.isdigit()):
+            return "unchanged"
+        _write(files["min"], int(orig))
+        os.unlink(IGPU_ORIG_FILE)
+        return f"restored {orig}"
+    rpn = int(_read(files["rpn"]) or 0)
+    hi = int(_read(files["max"]) or 0)
+    value = _int(a.get("value"), max(rpn, 100), max(hi, 100), "iGPU-Mindesttakt")
+    if not os.path.exists(IGPU_ORIG_FILE):
+        # Der Treiber zeigt den Mindestwert schwankend (SLPC hebt ihn zeitweise auf den Effizienztakt
+        # RPe, gemessen 500–600 MHz bei gesetzten 500). Der niedrigste Wert aus min/RPe über ~1 s
+        # ist der eigentlich eingestellte Ausgangswert.
+        cur = []
+        for i in range(IGPU_ORIG_SAMPLES):
+            cur += [int(v) for v in (_read(files["min"]), _read(files["rpe"])) if v and v.isdigit()]
+            if i + 1 < IGPU_ORIG_SAMPLES:
+                time.sleep(0.2)
+        os.makedirs(RUN_DIR, mode=0o755, exist_ok=True)
+        with open(IGPU_ORIG_FILE, "w") as f:
+            f.write(str(max(min(cur), rpn) if cur else rpn))
+    _write(files["min"], value)
+    return f"boost {value}"
+
+
 OPS = {
+    "igpu_min_freq": op_igpu_min_freq,
     "gpu_cardwire": op_gpu_cardwire,
     "gpu_users": op_gpu_users,
     "gpu_eco": op_gpu_eco,

@@ -1,0 +1,7 @@
+{
+  "uuid": "avocontrol-panelshift@breitmann177.github.io",
+  "name": "Avocontrol Pixel Shift (top bar)",
+  "description": "OLED care: moves the contents of the top bar (icons, clock) by at most 2 physical pixels every few minutes, inside the bar. The bar background and everything else stay in place, so no gaps appear at the screen edge. Part of Avocontrol.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/Breitmann177/avocontrol"
+}

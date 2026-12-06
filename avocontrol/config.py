@@ -122,6 +122,8 @@ DEFAULTS = {
     "overlay": False,
     "fn_lock": True,
     "fans_snap": True,
+    # Flüssige 240 Hz: iGPU-Mindesttakt in Eco/Standard bei hoher Bildrate (sonst ursprünglicher Wert)
+    "igpu_floor": {"enabled": True, "mhz": 1000},
     "autostart": True,
     "updates": {"auto": True, "skip_version": ""},   # wie G-Helper: alle 12 h prüfen und fragen
     "keybinds": {
@@ -138,7 +140,7 @@ DEFAULTS = {
         "slash_off_battery": True,
     },
     "oled": {
-        "pixel_shift": None,         # None = noch nie gewählt → bei OLED-Panels automatisch an
+        "panel_shift": False,        # Pixel Shift der oberen Leiste (GNOME-Erweiterung), nur auf Wunsch
         "protect": False,            # OLED-Schutz (GNOME-Einstellungen)
         "saved": {},                 # Originalwerte, die der OLED-Schutz überschrieben hat
     },

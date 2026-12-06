@@ -43,7 +43,9 @@ SLASH_BRIGHT = list(hw.SLASH_BRIGHTNESS)
 SLASH_LABELS = {"Ladezustand": N_("Ladezustand"), "Audio Visualisierung": N_("Audio-Visualisierung"),
                 "Dark": N_("Dunkel (aus)")}
 # Stored values stay the G-Helper identifiers; only the display is translated.
-SPLENDID_LABELS = {"Default": N_("Normal"), "Vivid": N_("Lebendig"), "Manual": N_("Manuell"),
+SPLENDID_LABELS = {"Default": N_("Original"), "Natural": N_("Natürlich"), "Vivid": N_("Lebendig"),
+                   "OLEDPremium": N_("OLED Premium"), "Cinema": N_("Kino"), "Gaming": N_("Gaming"),
+                   "Competitive": N_("Competitive"), "Manual": N_("Original"),
                    "Eyecare": N_("Augenschonend")}
 TEMP_LABELS = {"Cold": N_("Kalt"), "Neutral": N_("Neutral"), "Warm": N_("Warm")}
 
@@ -204,12 +206,20 @@ class MainPanel(Gtk.Box):
         self.dim_scale = Scale(10, 100, 1, self.cfg["dim"], self._on_dim)
         p.append(self.dim_scale)
         drops = grid(3)
-        drops.append(Dropdown(SPLENDID, self.cfg["splendid"], lambda v: self.ctl.set_color(splendid=v),
+        drops.append(Dropdown(SPLENDID, self.cfg["splendid"] if self.cfg["splendid"] in SPLENDID else "Default",
+                              lambda v: self.ctl.set_color(splendid=v),
                               display=lambda v: _(SPLENDID_LABELS.get(v, v))))
         drops.append(Dropdown(TEMPS, self.cfg["color_temp"], lambda v: self.ctl.set_color(temp=v),
                               display=lambda v: _(TEMP_LABELS.get(v, v))))
         drops.append(Dropdown(GAMUTS, self.cfg["gamut"], self.ctl.set_gamut,
                               display=lambda g: _("Gamut: {gamut}").format(gamut=g)))
+        drops.get_first_child().set_tooltip_text(_(
+            "Original: unverändert. OLED Premium: Allround-Modus mit mehr Tiefe und Kontrast, Schatten bleiben "
+            "erhalten. Natürlich: neutrale Tonkurve und Weißpunkt. Lebendig: kräftiger Kontrast. Kino: tiefere Mitten. Gaming: leichter Kontrast. "
+            "Competitive: dunkle Bereiche aufgehellt. Wirkt auch in Spielen, kostet keine Leistung."))
+        drops.get_last_child().set_tooltip_text(_(
+            "Farbraum per ICC-Profil. Unter GNOME 51 im normalen (SDR-)Betrieb ohne sichtbare Wirkung, "
+            "weil GNOME das Profil dort nicht anwendet (getestet). Das Panel zeigt dann seinen vollen Farbraum."))
         p.append(drops)
         self.append(p)
 

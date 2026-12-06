@@ -3,7 +3,7 @@
 Abschnitte wie im Original: Tastenbelegung · Laptopbeleuchtung · Sonstiges ·
 Zeile „ASUS Dienste laufen: N“ mit Starten/Beenden. Texte aus Strings.de.resx.
 """
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 from . import hardware as hw
 from . import i18n
@@ -194,17 +194,19 @@ class ExtraWindow(Gtk.Window):
         o = self.cfg["oled"]
         gnome = oled.is_gnome()
 
-        shift = check(_("Pixel Shift"), bool(o.get("pixel_shift")), self.ctl.set_pixel_shift)
-        shift.set_tooltip_text(_("Verschiebt das Bild alle 3 Minuten um 1–2 Pixel.") if gnome
-                               else _("Pixel Shift gibt es nur unter GNOME"))
+        shift = check(_("Pixel Shift (obere Leiste)"), bool(o.get("panel_shift")), self._set_panel_shift)
+        shift.set_tooltip_text(_("Verschiebt nur die Symbole und die Uhr der oberen Leiste alle 3 Minuten "
+                                 "um 1–2 Pixel. Fenster und der übrige Bildschirm werden nicht verschoben.")
+                               if gnome else _("Pixel Shift gibt es nur unter GNOME"))
         shift.set_sensitive(gnome)
 
-        protect = check(_("OLED-Schutz"), bool(o.get("protect")), self.ctl.set_oled_protect)
+        protect = check(_("OLED-Schutz"), bool(o.get("protect")), self._set_protect)
         protect.set_tooltip_text(_("Bildschirm nach 3 Minuten aus, dunkles Design, Dock ausblenden."))
         protect.set_sensitive(gnome)
 
-        btn = SmallButton(_("Pixel-Refresh"), "screen", tiny=True)
-        btn.set_tooltip_text(_("6 Minuten Muster, danach geht der Bildschirm aus."))
+        btn = SmallButton(_("Schonbildschirm"), "screen", tiny=True)
+        btn.set_tooltip_text(_("2 Minuten ein sehr dunkles, langsames Muster, danach geht der Bildschirm aus. "
+                               "Software-Schutz – repariert kein Einbrennen."))
         btn.connect("clicked", self._pixel_refresh)
 
         row = Gtk.Box(spacing=12)
@@ -213,6 +215,24 @@ class ExtraWindow(Gtk.Window):
         row.append(Gtk.Box(hexpand=True))
         row.append(btn)
         self.box.append(row)
+
+        self._oled_status = Gtk.Label(xalign=0, wrap=True)
+        self._oled_status.add_css_class("dim-label")
+        self._oled_status.add_css_class("caption")
+        self.box.append(self._oled_status)
+        self._update_oled_status()
+
+    def _update_oled_status(self):
+        if getattr(self, "_oled_status", None) is not None:
+            self._oled_status.set_label(oled.protection_status(self.cfg["oled"]))
+
+    def _set_panel_shift(self, enabled):
+        self.ctl.set_panel_shift(enabled)
+        GLib.timeout_add(600, lambda: (self._update_oled_status(), False)[1])
+
+    def _set_protect(self, enabled):
+        self.ctl.set_oled_protect(enabled)
+        self._update_oled_status()
 
     def _pixel_refresh(self, *_a):
         app = self.get_transient_for().get_application()
@@ -224,7 +244,7 @@ class ExtraWindow(Gtk.Window):
         def done(completed):
             app.refresh_window = None
             if not completed:
-                self.ctl.toast(_("Pixel-Refresh abgebrochen"))
+                self.ctl.toast(_("Schonbildschirm abgebrochen"))
         app.refresh_window = oled.PixelRefreshWindow(app, done)
         app.refresh_window.present()
 

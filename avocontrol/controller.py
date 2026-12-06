@@ -22,6 +22,7 @@ BOOST_EPP_SHIFT = {"Disabled": 0, "Enabled": 0, "Aggressive": 1, "Efficient Enab
 
 GPU_LABELS = {"eco": N_("Nur iGPU"), "standard": N_("iGPU + dGPU"), "ultimate": N_("Nur dGPU"), None: "–"}
 # Names of the built-in modes as stored in config.json (stable identifiers, shown translated).
+IGPU_FLOOR_MIN_HZ = 200               # ab dieser Bildrate (240-Hz-Panels) braucht die iGPU einen Mindesttakt
 EPP_SETTLE_MS = 1500                  # wait for the platform-profile change to finish before re-checking EPP
 BUILTIN_MODE_NAMES = (N_("Leise"), N_("Ausbalanciert"), N_("Turbo"))
 CUSTOM_MODE_NAME = re.compile(r"Benutzerdefiniert (\d+)")
@@ -63,6 +64,8 @@ class Controller:
         self.ask_eco_busy = lambda names, retry, schedule: None
         self.ask_restart_app = lambda: None
         self._upower = None
+        self._igpu_state = None          # zuletzt an den Helfer gegebener iGPU-Mindesttakt: boost | restore
+        self._monitors_debounce = None
 
     # ------------------------------------------------------------- Ereignisse
     def connect(self, fn):
@@ -331,6 +334,7 @@ class Controller:
             self.cardwire_power = power
             self.gpu_pending = pending if pending and pending != mode else None
             self.emit("gpu", self.gpu_hw)
+            self.sync_igpu_floor()
             if cb:
                 cb()
         if self.cardwire:
@@ -552,7 +556,9 @@ class Controller:
         mode = self.cfg["screen_mode"]
         rates = self.display.available_rates()
         if len(rates) < 2:                 # nur eine Rate oder nicht ermittelbar → nichts umschalten
-            self.emit("screen", self.display.get_refresh())
+            cur = self.display.get_refresh()
+            self.emit("screen", cur)
+            self.sync_igpu_floor(cur)
             return
         lo, hi = min(rates), max(rates)
         # auto: Netzteil = höchste Rate des Panels (144/165/240 …), Akku = niedrigste
@@ -563,6 +569,7 @@ class Controller:
             if not ok:
                 self.toast(_("Bildschirm: {message}").format(message=msg))
         self.emit("screen", hz)
+        self.sync_igpu_floor(hz if cur == hz else None)   # nach einem Wechsel meldet MonitorsChanged erneut
 
     def set_color(self, dim=None, splendid=None, temp=None, apply_only=False):
         c = self.cfg
@@ -647,22 +654,24 @@ class Controller:
 
     # ------------------------------------------------------------- OLED-Pflege
     def _oled_startup(self):
-        """Pixel Shift wie bei ASUS OLED Care standardmäßig an, wenn ein OLED-Panel erkannt wird."""
+        """Reste der alten Pixel-Shift-Funktion aufräumen und den gewählten Zustand des neuen
+        Pixel Shift (nur obere Leiste) herstellen. Standard: aus – eingeschaltet wird nur auf Wunsch."""
         o = self.cfg["oled"]
-        if o.get("pixel_shift") is None:
-            o["pixel_shift"] = oled.is_oled() and oled.is_gnome()
+        if "pixel_shift" in o:
+            o.pop("pixel_shift")
             self.cfg["oled"] = o
-        if o["pixel_shift"] and oled.is_gnome() and not oled.pixel_shift_enabled():
-            oled.set_pixel_shift(True)
+        oled.remove_legacy_pixel_shift()
+        if o.get("panel_shift") and oled.is_gnome() and oled.panel_shift_state() == "inactive":
+            oled.set_panel_shift(True)
 
-    def set_pixel_shift(self, enabled):
+    def set_panel_shift(self, enabled):
         o = self.cfg["oled"]
-        o["pixel_shift"] = enabled
+        o["panel_shift"] = enabled
         self.cfg["oled"] = o
-        ok, msg = oled.set_pixel_shift(enabled)
+        ok, msg = oled.set_panel_shift(enabled)
         if not ok:
             self.toast(msg)
-        elif enabled and oled.extension_state() == "unknown":
+        elif enabled and oled.panel_shift_state() == "unknown":
             self.toast(_("Pixel Shift ist nach dem nächsten Ab- und Anmelden aktiv"))
 
     def set_oled_protect(self, enabled):
@@ -733,6 +742,7 @@ class Controller:
             GLib.timeout_add_seconds(2, self._after_resume)
 
     def _after_resume(self):
+        self.sync_igpu_floor(force=True)   # GuC/SLPC kann den Mindesttakt beim Aufwachen zurücksetzen
         self.apply_mode()
         self.apply_kbd()
         GLib.timeout_add_seconds(6, lambda: (self.apply_kbd(), False)[1])
@@ -740,8 +750,67 @@ class Controller:
         self.apply_slash()
         return False
 
+    def _watch_monitors(self):
+        """Bildrate, die außerhalb von Avocontrol geändert wird (GNOME-Einstellungen): Mutter meldet
+        MonitorsChanged – nur dieses Signal, kein Abfragen."""
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            bus.signal_subscribe(None, "org.gnome.Mutter.DisplayConfig", "MonitorsChanged",
+                                 "/org/gnome/Mutter/DisplayConfig", None, Gio.DBusSignalFlags.NONE,
+                                 self._on_monitors_changed)
+        except GLib.Error as e:
+            print(f"[display] MonitorsChanged not available: {e.message}")
+
+    def _on_monitors_changed(self, *_args):
+        if self._monitors_debounce:
+            GLib.source_remove(self._monitors_debounce)
+
+        def fire():
+            self._monitors_debounce = None
+            self.sync_igpu_floor()
+            return False
+        self._monitors_debounce = GLib.timeout_add(800, fire)
+
+    # ------------------------------------------------------- iGPU-Mindesttakt
+    def igpu_floor_wanted(self, hz=None):
+        """Mindesttakt bei hoher Bildrate (240 Hz) des eingebauten Bildschirms in Eco und Standard –
+        dort steuert die Intel-GPU den Bildschirm. Ultimativ (MUX auf dGPU): der Helfer findet dann
+        keine Intel-Karte am eDP und ändert nichts."""
+        f = self.cfg["igpu_floor"]
+        if not f["enabled"] or self.gpu_hw not in ("eco", "standard"):
+            return False
+        if hz is None:
+            hz = self.display.get_refresh()
+        return bool(hz) and hz >= IGPU_FLOOR_MIN_HZ
+
+    def sync_igpu_floor(self, hz=None, force=False):
+        """Ereignisgesteuert (Start, GPU-Wechsel, Bildrate, Aufwachen, Schalter): Helfer nur aufrufen,
+        wenn sich der Sollzustand ändert. Abschalten stellt den ursprünglichen Mindesttakt wieder her."""
+        if self.dry_run or not self.helper.installed:
+            return
+        want = "boost" if self.igpu_floor_wanted(hz) else "restore"
+        if want == self._igpu_state and not force:
+            return
+        self._igpu_state = want
+        op = {"op": "igpu_min_freq", "action": want}
+        if want == "boost":
+            op["value"] = int(self.cfg["igpu_floor"]["mhz"])
+
+        def done(res):
+            if not self._report(res, _("iGPU-Mindesttakt")):
+                self._igpu_state = None      # beim nächsten Ereignis erneut versuchen
+            else:
+                print(f"[igpu] {want}: {res[0].get('msg') if res else ''}")
+        self.helper.submit([op], done)
+
+    def set_igpu_floor(self, enabled):
+        self.cfg["igpu_floor"]["enabled"] = bool(enabled)
+        self.cfg.save()
+        self.sync_igpu_floor()
+
     def _watch_power(self):
         self._watch_sleep()
+        self._watch_monitors()
         try:
             self._upower = Gio.DBusProxy.new_for_bus_sync(
                 Gio.BusType.SYSTEM, Gio.DBusProxyFlags.NONE, None,

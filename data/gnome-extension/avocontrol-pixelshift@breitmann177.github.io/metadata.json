@@ -1,7 +1,0 @@
-{
-  "uuid": "avocontrol-pixelshift@breitmann177.github.io",
-  "name": "Avocontrol Pixel Shift",
-  "description": "OLED burn-in protection: moves the whole screen content by 1-2 pixels every few minutes, like ASUS OLED Care Pixel Shift. Part of Avocontrol.",
-  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
-  "url": "https://github.com/Breitmann177/avocontrol"
-}

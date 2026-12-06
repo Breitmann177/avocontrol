@@ -151,6 +151,9 @@ export PYTHONPATH="$PREFIX\${PYTHONPATH:+:\$PYTHONPATH}"
 [ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 [ -f /usr/share/vulkan/icd.d/intel_icd.x86_64.json ] && export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/intel_icd.x86_64.json
 export __GLX_VENDOR_LIBRARY_NAME=mesa
+# Aus einem neutralen Ordner starten: "python3 -m" lädt Module zuerst aus dem aktuellen Ordner –
+# aus dem Quellcode-Ordner gestartet liefe sonst der Quellcode statt der installierten Fassung.
+cd /
 exec /usr/bin/python3 -m avocontrol "\$@"
 EOF
 sudo chmod 0755 /usr/local/bin/avocontrol
@@ -210,9 +213,19 @@ sudo install -m 0644 "$SRC/data/io.github.breitmann177.Avocontrol.desktop" /usr/
 sudo install -D -m 0644 "$SRC/data/io.github.breitmann177.Avocontrol.svg" /usr/share/icons/hicolor/scalable/apps/io.github.breitmann177.Avocontrol.svg
 sudo gtk-update-icon-cache -q /usr/share/icons/hicolor 2>/dev/null || true
 
+# Frühere Pixel-Shift-Erweiterung entfernen (verursachte helle Linien am Bildschirmrand)
+OLD_EXT=avocontrol-pixelshift@breitmann177.github.io
+if command -v gnome-extensions >/dev/null; then
+    gnome-extensions disable "$OLD_EXT" 2>/dev/null || true
+fi
+if [[ -d "/usr/share/gnome-shell/extensions/$OLD_EXT" ]]; then
+    sudo rm -rf "/usr/share/gnome-shell/extensions/$OLD_EXT"
+fi
+
+# Pixel Shift der oberen Leiste (verschiebt nur Leisteninhalte, eingeschaltet wird er in der App)
 if command -v gnome-shell >/dev/null; then
-    green "$(t "GNOME-Erweiterung für OLED Pixel Shift" "GNOME extension for OLED Pixel Shift")"
-    EXT=avocontrol-pixelshift@breitmann177.github.io
+    green "$(t "GNOME-Erweiterung für Pixel Shift (obere Leiste)" "GNOME extension for Pixel Shift (top bar)")"
+    EXT=avocontrol-panelshift@breitmann177.github.io
     sudo rm -rf "/usr/share/gnome-shell/extensions/$EXT"
     sudo install -d -m 0755 "/usr/share/gnome-shell/extensions/$EXT"
     sudo install -m 0644 "$SRC/data/gnome-extension/$EXT/"{metadata.json,extension.js} "/usr/share/gnome-shell/extensions/$EXT/"

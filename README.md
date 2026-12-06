@@ -24,8 +24,9 @@ Private releases require a GitHub account with access to this repository.
 - Performance modes Silent, Balanced and Turbo, plus custom modes, each with platform profile, EPP, CPU boost, power limits, CPU temperature limit and fan curves
 - GPU modes Eco, Standard, Ultimate (MUX, only where available and enabled) and Optimized (Eco on battery, Standard on AC)
 - Display refresh rate (Auto / lowest / highest rate of the panel), flicker-free software dimming, color temperature and an sRGB gamut profile
+- Smooth 240 Hz: in Eco and Standard mode (the Intel graphics drives the panel) at a refresh rate of 200 Hz or more, the Intel graphics keeps a minimum frequency of 1000 MHz (switch "Smooth 240 Hz" in Fans + Power, on by default). Without it the GPU clocks down to ~500 MHz and drops frames; on the GU606AP this cost 26–29 % of the frames at 500 MHz and 0.1–0.2 % at 1000 MHz, with no measurable extra idle power. The switch reacts only to events (start, GPU mode change, refresh-rate change, resume, switch). At 60 Hz, in Ultimate or when switched off, the original minimum frequency is restored.
 - Keyboard lighting (mode, color, brightness, power states), restored at boot before the login screen; Slash Lighting and FN-Lock where the hardware supports them
-- OLED care modelled on ASUS OLED Care: Pixel Shift (a GNOME Shell extension moves the whole picture by up to 2 pixels every 3 minutes; on by default when an OLED panel is detected), an OLED protection preset (screen off after 3 minutes, dark style, auto-hiding dock, no clock seconds; your previous values are restored when you turn it off) and a 6-minute Pixel Refresh pattern that lights every pixel evenly and then turns the panel off
+- OLED care: an optional Pixel Shift for the top bar only (a GNOME Shell extension moves the top bar's icons and clock by at most 2 physical pixels every 3 minutes, inside the bar; windows and the rest of the screen are not moved), an OLED protection preset (screen off after 3 minutes, dark style, auto-hiding dock, no clock seconds; your previous values are restored when you turn it off) and a 2-minute screen saver (very dark, slow, colourless pattern, at most 12 % brightness, stops on any input, does not block normal screen blanking) after which the panel is turned off. The app shows which protection is actually active
 - Battery charge limit with restoration after boot and resume, and a one-time charge to 100%
 - Configurable keys (ROG/M4, Fn+F5, Copilot, …), tray icon and autostart; opening Avocontrol again brings the existing window to the front
 - Updates like G-Helper: every 12 hours Avocontrol looks for a new release and asks whether to install it (you can skip a version or turn the check off). The Updates button also checks the **ASUS BIOS** for your model on ASUS's support site, kernel/asusctl/supergfxctl packages and fwupd firmware. New BIOS files are downloaded for ASUS EZ Flash, which installs them without Windows
@@ -121,6 +122,7 @@ Settings are stored per user in `~/.config/avocontrol/config.json` and are kept 
 | Silent, Balanced, Turbo | ASUS platform profile and SoC power profile |
 | Power mode | Per-core EPP |
 | CPU boost | `intel_pstate/no_turbo` or `cpufreq/boost` |
+| iGPU minimum frequency | xe: `tile*/gt*/freq0/min_freq` of the render GT; i915: `gt_min_freq_mhz` (card with the connected eDP); original value kept in `/run/avocontrol/igpu_min_freq` |
 | PL1 and PL2 | ASUS PPT attributes and Intel RAPL limits |
 | GPU-to-CPU Dynamic Boost | `nv_dynamic_boost`, only while the dGPU is confirmed running |
 | CPU temperature limit | TCC offset |
@@ -163,7 +165,7 @@ The following observations were recorded on the GU606AP with kernel 7.3.4 and as
 - GNOME Night Light can overwrite gamma settings; the application reapplies its ramp periodically. Software dimming is unavailable on KDE.
 - tuned-ppd or power-profiles-daemon may change the profile or EPP on AC-power changes; Avocontrol follows such external profile changes.
 - A language change takes effect after Avocontrol restarts.
-- OLED care cannot trigger the panel's own firmware compensation the way the OSD "Pixel Cleaning" of ASUS OLED monitors does; laptop panels expose no such interface. Pixel Refresh therefore runs a pattern and then switches the panel off, so the panel's built-in off-cycle compensation can run. Pixel Shift needs GNOME and becomes active after the next login following the first installation.
+- OLED care is software only. The ASUS firmware attributes and asusctl offer no panel, Pixel Shift or OLED Care interface on Linux, and whether the panel shifts or compensates on its own cannot be read out. The screen saver does not repair burn-in. A whole-screen Pixel Shift is deliberately not offered: moving the entire GNOME Shell picture by fractions of a pixel (fractional scaling) left bright lines at the right and bottom screen edge.
 
 ## Optional Cardwire backend
 

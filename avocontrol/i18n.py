@@ -232,10 +232,18 @@ EN = {
     "Auto": "Auto",
     "Bildschirm: {hz}Hz": "Display: {hz}Hz",
     "Flackerfreies Dimmen / Darstellungsmodus": "Flicker-free dimming / Color mode",
-    "Normal": "Default",
     "Lebendig": "Vivid",
-    "Manuell": "Manual",
     "Augenschonend": "Eye care",
+    "Original": "Original",
+    "Natürlich": "Natural",
+    "OLED Premium": "OLED Premium",
+    "Kino": "Cinema",
+    "Gaming": "Gaming",
+    "Competitive": "Competitive",
+    "Original: unverändert. OLED Premium: Allround-Modus mit mehr Tiefe und Kontrast, Schatten bleiben erhalten. Natürlich: neutrale Tonkurve und Weißpunkt. Lebendig: kräftiger Kontrast. Kino: tiefere Mitten. Gaming: leichter Kontrast. Competitive: dunkle Bereiche aufgehellt. Wirkt auch in Spielen, kostet keine Leistung.":
+        "Original: unchanged. OLED Premium: all-round mode with more depth and contrast, shadow detail kept. Natural: neutral tone curve and white point. Vivid: strong contrast. Cinema: deeper midtones. Gaming: mild contrast. Competitive: dark areas brightened. Works in games too, costs no performance.",
+    "Farbraum per ICC-Profil. Unter GNOME 51 im normalen (SDR-)Betrieb ohne sichtbare Wirkung, weil GNOME das Profil dort nicht anwendet (getestet). Das Panel zeigt dann seinen vollen Farbraum.":
+        "Colour space via ICC profile. On GNOME 51 in normal (SDR) mode it has no visible effect because GNOME does not apply the profile there (tested). The panel then shows its full colour gamut.",
     "Kalt": "Cold",
     "Neutral": "Neutral",
     "Warm": "Warm",
@@ -286,6 +294,15 @@ EN = {
     "Vom aktuellen Kernel nicht bereitgestellt – Wert wird nur gespeichert":
         "Not provided by the current kernel – the value is only saved",
     "Leistungsgrenzen anwenden": "Apply power limits",
+    "Grafik": "Graphics",
+    "Flüssige 240 Hz (iGPU ≥ {mhz} MHz)": "Smooth 240 Hz (iGPU ≥ {mhz} MHz)",
+    "Bei 240 Hz (Eco und Standard) hält die Intel-Grafik mindestens {mhz} MHz – "
+    "sonst fallen Bilder aus. Kein Mehrverbrauch im Leerlauf. "
+    "Bei 60 Hz oder ausgeschaltet gilt der ursprüngliche Wert.":
+        "At 240 Hz (Eco and Standard) the Intel graphics keeps at least {mhz} MHz – "
+        "otherwise frames are dropped. No extra idle power. "
+        "At 60 Hz or when switched off the original value applies.",
+    "iGPU-Mindesttakt": "iGPU minimum frequency",
     "BIOS Lüfterkurven": "BIOS fan curves",
     "Eigenes Profil auf Basis des aktuellen anlegen": "Create a custom profile based on the current one",
     "Einrasten": "Snap",
@@ -342,17 +359,26 @@ EN = {
     "Standardbelegung": "Default",
     "Beende Dienste": "Stopping services",
     "Starte Dienste": "Starting services",
-    "Pixel Shift ist nach dem nächsten Ab- und Anmelden aktiv": "Pixel Shift becomes active after you log out and back in",
+    "Schonbildschirm": "Screen saver",
+    "Schonbildschirm läuft (2 Minuten), danach geht der Bildschirm aus. Taste, Klick oder Mausbewegung bricht ab.":
+        "Screen saver running (2 minutes), then the screen turns off. Any key, click or mouse movement stops it.",
+    "OLED-Pflege": "OLED care",
+    "Pixel Shift (obere Leiste)": "Pixel Shift (top bar)",
+    "Verschiebt nur die Symbole und die Uhr der oberen Leiste alle 3 Minuten um 1–2 Pixel. Fenster und der übrige Bildschirm werden nicht verschoben.":
+        "Moves only the icons and the clock of the top bar by 1–2 pixels every 3 minutes. Windows and the rest of the screen are not moved.",
     "Pixel Shift gibt es nur unter GNOME": "Pixel Shift is only available on GNOME",
     "Pixel-Shift-Erweiterung fehlt – bitte install.sh erneut ausführen":
         "The Pixel Shift extension is missing – please run install.sh again",
     "GNOME-Einstellungen nicht gefunden": "GNOME settings not found",
-    "Pixel-Refresh": "Pixel Refresh",
-    "Pixel-Refresh läuft (ca. 6 Minuten). Taste oder Klick bricht ab.":
-        "Pixel Refresh is running (about 6 minutes). Press a key or click to stop.",
-    "Pixel-Refresh läuft": "Pixel Refresh is running",
-    "OLED-Pflege": "OLED care",
-    "Pixel-Refresh abgebrochen": "Pixel Refresh stopped",
+    "Pixel Shift ist nach dem nächsten Ab- und Anmelden aktiv": "Pixel Shift becomes active after you log out and back in",
+    "2 Minuten ein sehr dunkles, langsames Muster, danach geht der Bildschirm aus. Software-Schutz – repariert kein Einbrennen.":
+        "Two minutes of a very dark, slow pattern, then the screen turns off. Software protection – it does not repair burn-in.",
+    "Pixel Shift der oberen Leiste aktiv": "Top bar Pixel Shift active",
+    "Pixel Shift nach dem nächsten Anmelden aktiv": "Pixel Shift active after the next login",
+    "OLED-Schutz-Einstellungen aktiv": "OLED protection settings active",
+    "Keine Software-Schutzfunktion aktiv": "No software protection active",
+    "Native Panel-Funktionen: unter Linux nicht verfügbar": "Native panel features: not available on Linux",
+    "Schonbildschirm abgebrochen": "Screen saver stopped",
     "Erneut prüfen": "Check again",
     "Kernel und ASUS-Dienste": "Kernel and ASUS services",
     "Aktualisieren": "Update",
@@ -383,11 +409,8 @@ EN = {
     "Gespeichert in {folder}.\n\nSo wird es installiert (ASUS EZ Flash, ohne Windows):\n1. Die Datei aus dem Ordner auf einen FAT32-USB-Stick kopieren.\n2. Netzteil anschließen und neu starten, beim ASUS-Logo F2 drücken.\n3. Advanced → ASUS EZ Flash Utility → Datei auf dem Stick auswählen.\nWährend des Updates nicht ausschalten.":
         "Saved in {folder}.\n\nHow to install it (ASUS EZ Flash, no Windows needed):\n1. Copy the file from the folder to a FAT32 USB stick.\n2. Connect the charger and restart; press F2 at the ASUS logo.\n3. Advanced → ASUS EZ Flash Utility → select the file on the stick.\nDo not turn the laptop off during the update.",
     "Automatisch nach Avocontrol-Updates suchen": "Check for Avocontrol updates automatically",
-    "Pixel Shift": "Pixel Shift",
     "OLED-Schutz": "OLED protection",
     "Bildschirm nach 3 Minuten aus, dunkles Design, Dock ausblenden.": "Screen off after 3 minutes, dark style, hidden dock.",
-    "6 Minuten Muster, danach geht der Bildschirm aus.": "A 6-minute pattern, then the screen turns off.",
-    "Verschiebt das Bild alle 3 Minuten um 1–2 Pixel.": "Moves the picture by 1–2 pixels every 3 minutes.",
     "Info": "About",
     "Vorbild": "Based on",
     "Steuerung für ASUS-Laptops unter Linux.": "Control app for ASUS laptops on Linux.",
