@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,6 +28,7 @@ NB_WMI = Path("/sys/devices/platform/asus-nb-wmi")
 HELPER_INSTALLED = Path("/usr/libexec/avocontrol/avocontrol-helper")
 
 FAN_INDEX = {"cpu": 1, "gpu": 2, "mid": 3}
+GPU_TEMP_INTERVAL_S = 5          # dGPU-Temperatur über nvidia-smi höchstens alle 5 s
 
 
 def read(path, default=None):
@@ -181,6 +183,7 @@ class Sensors:
                 break
         self._gpu_temp = None
         self._gpu_busy = False
+        self._gpu_polled = 0.0
 
     def dgpu_active(self):
         return any(read(p / "power/runtime_status") == "active" for p in nvidia_pci_devices())
@@ -203,8 +206,10 @@ class Sensors:
             setattr(t, f"{name}_fan", read_int(p))
         t.dgpu_active = self.dgpu_active()
         if t.dgpu_active and shutil.which("nvidia-smi"):
-            if not self._gpu_busy:
-                self._gpu_busy = True
+            now = time.monotonic()
+            # nvidia-smi startet jedes Mal einen eigenen Prozess (NVML-Init) → nur alle paar Sekunden
+            if not self._gpu_busy and now - self._gpu_polled >= GPU_TEMP_INTERVAL_S:
+                self._gpu_busy, self._gpu_polled = True, now
                 threading.Thread(target=self._poll_gpu_temp, daemon=True).start()
             t.gpu_temp = self._gpu_temp
         else:

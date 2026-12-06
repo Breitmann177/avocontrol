@@ -17,8 +17,6 @@ An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-h
 
 > **Note:** This project is not affiliated with ASUS or seerge/G-Helper. It writes power, fan and battery settings directly to the hardware. Use it at your own risk; see the warranty disclaimer of the GPL-3.0.
 
-Private releases require a GitHub account with access to this repository.
-
 ## Features
 
 - Performance modes Silent, Balanced and Turbo, plus custom modes, each with platform profile, EPP, CPU boost, power limits, CPU temperature limit and fan curves
@@ -182,7 +180,7 @@ The following observations were recorded on the GU606AP with kernel 7.3.4 and as
 - tuned-ppd or power-profiles-daemon may change the profile or EPP on AC-power changes; Avocontrol follows such external profile changes.
 - A language change takes effect after Avocontrol restarts.
 - The iGPU minimum frequency follows events of the running app. If the refresh rate is changed while Avocontrol is not running, the value is adjusted at the next start; quitting Avocontrol keeps the current value until the next reboot.
-- While the NVIDIA GPU is awake (Standard), the dGPU temperature is read once per second with `nvidia-smi`.
+- While the NVIDIA GPU is awake (Standard), the dGPU temperature is read with `nvidia-smi` at most every 5 seconds (each call starts a separate process).
 - `uninstall.sh` keeps the supergfxd settings written by the installer (`hotplug_type`, `logout_timeout_s`) and the firmware GPU mode.
 - OLED care is software only. The ASUS firmware attributes and asusctl offer no panel, Pixel Shift or OLED Care interface on Linux, and whether the panel shifts or compensates on its own cannot be read out. The screen saver does not repair burn-in. A whole-screen Pixel Shift is deliberately not offered: moving the entire GNOME Shell picture by fractions of a pixel (fractional scaling) left bright lines at the right and bottom screen edge.
 
