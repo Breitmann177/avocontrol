@@ -1,0 +1,28 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PyGObject, GTK 4 and libadwaita
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3 python3-gi \
+            gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-graphene-1.0
+      - name: Syntax check of the shell scripts
+        run: bash -n install.sh uninstall.sh data/90-avocontrol-env
+      - name: Unit tests (no hardware access, no root)
+        env:
+          HOME: ${{ runner.temp }}/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/home/.config
+        run: |
+          mkdir -p "$HOME"
+          /usr/bin/python3 -m unittest discover -s tests -v

@@ -21,3 +21,8 @@ __pycache__/
 *.sqlite*
 dist/
 .utajum-ui/
+.venv/
+build/
+.pytest_cache/
+*.swp
+*.tmp

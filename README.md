@@ -113,7 +113,7 @@ The choice is stored in `~/.config/avocontrol/config.json` (`"language": "auto" 
 
 ## Configuration
 
-Settings are stored per user in `~/.config/avocontrol/config.json` and are kept when the application is updated or removed. Older configuration files without a language entry keep all their settings and start in automatic mode. The privileged helper stores only the charge limit in `/etc/avocontrol/charge_limit`.
+Settings are stored per user in `~/.config/avocontrol/config.json` and are kept when the application is updated or removed. Older configuration files without a language entry keep all their settings and start in automatic mode. The privileged helper stores the charge limit and the last keyboard lighting in `/etc/avocontrol/` (`charge_limit`, `keyboard.json`) and, while the iGPU minimum frequency is raised, the original value in `/run/avocontrol/igpu_min_freq` (cleared at every reboot).
 
 ## Hardware interfaces
 
@@ -148,6 +148,22 @@ Settings are stored per user in `~/.config/avocontrol/config.json` and are kept 
 - Custom key commands are executed without a shell (split with `shlex`), as the user, not as root.
 - Avocontrol sends no personal data. Every 12 hours it asks GitHub for the latest Avocontrol release (anonymously, or through your logged-in `gh` CLI for a private repository); this can be turned off in Extra settings. The Updates button additionally asks ASUS's support site (`rog.asus.com`) for the BIOS list of your laptop model, exactly as G-Helper does, and runs `asusctl info`, `supergfxctl -v`, your package manager's update check and `fwupdmgr get-updates` locally.
 
+## Platform, Windows and dual boot
+
+Avocontrol is a **Linux-only** application. There is no Windows version and none is planned; on Windows use [G-Helper](https://github.com/seerge/g-helper) or ASUS Armoury Crate. Avocontrol never touches the EFI system partition, the boot loader (GRUB, shim), Secure Boot, BitLocker or Windows files.
+
+On a dual-boot laptop some settings live in the ASUS firmware and are therefore shared with Windows:
+
+| Setting | Kept when you boot Windows? | Notes |
+| --- | --- | --- |
+| GPU Eco (`dgpu_disable`) | Yes | Same firmware switch G-Helper uses. Windows starts without the NVIDIA GPU until G-Helper/Armoury Crate selects Standard. Choose Standard in Avocontrol before rebooting if Windows has neither tool. |
+| Ultimate (MUX) | Yes | Changed only through supergfxctl; takes effect after a reboot, for both systems. |
+| Panel overdrive, boot sound | Yes | Firmware settings. |
+| Keyboard and Slash lighting | Usually | Stored in the keyboard/Slash controller; Windows tools set their own values. |
+| Charge limit | Depends on the model | Windows tools apply their own limit. |
+| Performance mode, power limits, fan curves | Reset or overwritten by Windows tools | Avocontrol reapplies its mode at every start and after resume. |
+| iGPU minimum frequency, CPU temperature limit, EPP, refresh rate, gamma, ICC profile | No | Linux runtime or per-user settings. |
+
 ## Known limitations
 
 The following observations were recorded on the GU606AP with kernel 7.3.4 and asusctl 6.3.8.
@@ -165,6 +181,9 @@ The following observations were recorded on the GU606AP with kernel 7.3.4 and as
 - GNOME Night Light can overwrite gamma settings; the application reapplies its ramp periodically. Software dimming is unavailable on KDE.
 - tuned-ppd or power-profiles-daemon may change the profile or EPP on AC-power changes; Avocontrol follows such external profile changes.
 - A language change takes effect after Avocontrol restarts.
+- The iGPU minimum frequency follows events of the running app. If the refresh rate is changed while Avocontrol is not running, the value is adjusted at the next start; quitting Avocontrol keeps the current value until the next reboot.
+- While the NVIDIA GPU is awake (Standard), the dGPU temperature is read once per second with `nvidia-smi`.
+- `uninstall.sh` keeps the supergfxd settings written by the installer (`hotplug_type`, `logout_timeout_s`) and the firmware GPU mode.
 - OLED care is software only. The ASUS firmware attributes and asusctl offer no panel, Pixel Shift or OLED Care interface on Linux, and whether the panel shifts or compensates on its own cannot be read out. The screen saver does not repair burn-in. A whole-screen Pixel Shift is deliberately not offered: moving the entire GNOME Shell picture by fractions of a pixel (fractional scaling) left bright lines at the right and bottom screen edge.
 
 ## Optional Cardwire backend
@@ -204,7 +223,7 @@ python3 -m unittest discover -s tests -v   # no hardware access, no root
 python3 -m avocontrol --no-apply               # GUI test mode, nothing is written
 ```
 
-The tests cover locale detection and fallback, manual language choice and persistence, the completeness of the German/English catalog (including placeholders and leftover untranslated strings), configuration migration, and the helper's request and value validation. Hardware switching (GPU modes, fan curves, power limits) has to be tested manually on a real device.
+The tests cover locale detection and fallback, manual language choice and persistence, the completeness of the German/English catalog (including placeholders and leftover untranslated strings), configuration migration, and the helper's request and value validation. Hardware switching (GPU modes, fan curves, power limits) has to be tested manually on a real device. GitHub Actions runs the same tests on every push and pull request (`.github/workflows/tests.yml`).
 
 | Path | Purpose |
 | --- | --- |
@@ -230,7 +249,7 @@ New user-visible text is written in German inside `_("…")` (or `N_("…")` for
 ./uninstall.sh
 ```
 
-This removes the program files, helper, Polkit, udev and systemd files and the autostart entry. Your settings in `~/.config/avocontrol/` are kept.
+This stops a running instance, restores the original iGPU minimum frequency and removes the program files, helper, Polkit, udev and systemd files and the autostart entry. Your settings in `~/.config/avocontrol/` are kept.
 
 ## Attribution and license
 
