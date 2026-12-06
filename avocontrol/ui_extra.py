@@ -228,7 +228,7 @@ class ExtraWindow(Gtk.Window):
 
     def _set_panel_shift(self, enabled):
         self.ctl.set_panel_shift(enabled)
-        GLib.timeout_add(600, lambda: (self._update_oled_status(), False)[1])
+        GLib.timeout_add(600, hw.once(self._update_oled_status))
 
     def _set_protect(self, enabled):
         self.ctl.set_oled_protect(enabled)

@@ -15,6 +15,7 @@ Helfer selbst ermittelt, alle Werte auf gültige Bereiche geprüft.
 Zusätzlich: `avocontrol-helper --restore` (für den systemd-Dienst) stellt das
 gespeicherte Akku-Ladelimit nach Boot/Resume wieder her.
 """
+import fcntl
 import glob
 import json
 import os
@@ -478,8 +479,6 @@ def _slash_device():
 
 class Slash:
     def __init__(self, path, length):
-        import fcntl
-        self.fcntl = fcntl
         self.fd = os.open(path, os.O_RDWR)
         self.length = length
 
@@ -493,14 +492,14 @@ class Slash:
         return buf
 
     def set(self, cmd):
-        self.fcntl.ioctl(self.fd, _ioc(0x06, SLASH_LEN), self._packet(cmd))     # HIDIOCSFEATURE
+        fcntl.ioctl(self.fd, _ioc(0x06, SLASH_LEN), self._packet(cmd))     # HIDIOCSFEATURE
 
     def set_raw(self, buf):
-        self.fcntl.ioctl(self.fd, _ioc(0x06, SLASH_LEN), bytearray(buf))
+        fcntl.ioctl(self.fd, _ioc(0x06, SLASH_LEN), bytearray(buf))
 
     def get(self, cmd):
         buf = self._packet(cmd)
-        self.fcntl.ioctl(self.fd, _ioc(0x07, SLASH_LEN), buf, True)             # HIDIOCGFEATURE
+        fcntl.ioctl(self.fd, _ioc(0x07, SLASH_LEN), buf, True)             # HIDIOCGFEATURE
         return buf
 
     # --- SlashDevice.cs ---
@@ -675,7 +674,6 @@ def _aura_devices():
 
 
 def _hid_send(fd, data, length, feature):
-    import fcntl
     buf = bytearray(length)
     buf[:len(data)] = bytes(data)
     if feature:
@@ -897,7 +895,6 @@ def _gpu_firmware(name):
 
 
 def _gpu_switch(a, switch):
-    import fcntl
     with open("/run/avocontrol-gpu.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -980,7 +977,6 @@ def op_gpu_eco(a):
 
 
 def _gpu_eco(a):
-    import time
     dg = _gpu_firmware("dgpu_disable")
     state = _read(dg)
     if state not in ("0", "1"):
@@ -1044,7 +1040,6 @@ def op_gpu_standard(a):
 
 
 def _gpu_standard(a):
-    import time
     dg = _gpu_firmware("dgpu_disable")
     if _blacklisted_nvidia():
         raise OpError(T("NVIDIA-Treiber ist gesperrt"))

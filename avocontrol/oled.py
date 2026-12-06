@@ -157,11 +157,7 @@ def remove_legacy_pixel_shift():
     if LEGACY_EXTENSION_UUID not in on:
         return False
     try:
-        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        bus.call_sync("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions",
-                      "org.gnome.Shell.Extensions", "DisableExtension",
-                      GLib.Variant("(s)", (LEGACY_EXTENSION_UUID,)), None,
-                      Gio.DBusCallFlags.NONE, 2000, None)
+        _shell_call("DisableExtension", LEGACY_EXTENSION_UUID)
     except GLib.Error:
         pass
     s.set_strv("enabled-extensions", [u for u in on if u != LEGACY_EXTENSION_UUID])

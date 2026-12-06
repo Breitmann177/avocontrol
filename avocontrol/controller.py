@@ -99,7 +99,7 @@ class Controller:
         if self.helper.installed or self.dry_run:
             self.apply_mode()
             self.apply_kbd()
-            GLib.timeout_add_seconds(8, lambda: (self.apply_kbd(), False)[1])
+            GLib.timeout_add_seconds(8, hw.once(self.apply_kbd))
             if self.cfg["fn_lock"] and self.caps["fn_lock"]:
                 self.set_fn_lock(True, quiet=True)
         else:
@@ -367,9 +367,6 @@ class Controller:
         if self.caps.get("nvidia") and not hw.nvidia_driver_loaded() and ui_mode != "standard":
             return _("NVIDIA-Treiber ist nicht geladen.")
         return None
-
-    def gpu_allowed(self, ui_mode):
-        return self.gpu_block_reason(ui_mode) is None
 
     def _schedule_eco_after_reboot(self):
         boot = hw.read("/proc/sys/kernel/random/boot_id")
@@ -745,7 +742,7 @@ class Controller:
         self.sync_igpu_floor(force=True)   # GuC/SLPC kann den Mindesttakt beim Aufwachen zurücksetzen
         self.apply_mode()
         self.apply_kbd()
-        GLib.timeout_add_seconds(6, lambda: (self.apply_kbd(), False)[1])
+        GLib.timeout_add_seconds(6, hw.once(self.apply_kbd))
         self._slash_woken = False
         self.apply_slash()
         return False
@@ -925,6 +922,3 @@ class Controller:
         ok, out = hw.run(["systemctl", "is-active", f"{name}.service"], timeout=5)
         return out.strip().splitlines()[0] if out.strip() else "unknown"
 
-
-def env_flag(name):
-    return os.environ.get(name, "") not in ("", "0", "false")

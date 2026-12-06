@@ -68,14 +68,19 @@ def run(cmd, timeout=15):
         return False, _("{command}: {error}").format(command=cmd[0], error=e.strerror or e)
 
 
-def idle_once(func, *args):
-    """func(*args) einmal im GTK-Thread ausführen. GLib.idle_add wiederholt einen Callback,
-    solange er etwas Wahres zurückgibt – z. B. das bool von _report() oder ein Tupel aus einer
-    lambda. Das hielt die Hauptschleife dauerhaft auf 100 % CPU."""
-    def call():
+def once(func, *args):
+    """Für GLib.timeout_add/idle_add: func(*args) genau einmal ausführen (der Callback liefert False)."""
+    def call(*_a):
         func(*args)
         return False
-    GLib.idle_add(call)
+    return call
+
+
+def idle_once(func, *args):
+    """func(*args) einmal im GTK-Thread ausführen. GLib.idle_add wiederholt einen Callback,
+    solange er etwas Wahres zurückgibt (z. B. das bool von _report()) – das hielt die
+    Hauptschleife früher dauerhaft auf 100 % CPU."""
+    GLib.idle_add(once(func, *args))
 
 
 def run_async(func, callback=None, *args):
@@ -470,11 +475,6 @@ def nvidia_driver_loaded():
     return Path("/sys/module/nvidia").exists()
 
 
-ECO_BLOCKED_MSG = ("Der NVIDIA-Treiber ist geladen (die dGPU wird z. B. von gnome-shell genutzt). "
-                   "Eco ist nur möglich, wenn das Modul „nvidia“ nicht geladen ist – "
-                   "z. B. nach einem Neustart mit module_blacklist=nvidia.")
-
-
 def eco_blocked():
     """Sofortiges Abschalten (dgpu_disable) ist nur sicher, solange /sys/module/nvidia NICHT
     existiert. Ist der Treiber geladen, läuft Eco über supergfxctl und wird beim Abmelden fertig."""
@@ -574,51 +574,14 @@ def set_gpu_mode(ui_mode):
 
 
 # ---------------------------------------------------------------------------
-# asusctl: Tastatur, Slash, Akku
+# Slash und Akku (asusctl, wo vorhanden)
 # ---------------------------------------------------------------------------
-
-AURA_MODES = {"Statisch": "static", "Atmend": "breathe", "Farbzyklus": "rainbow-cycle", "Stroboskop": "flash"}
-KBD_LEVELS = {"off": "off", "low": "low", "med": "med", "high": "high"}
 
 # G-Helper: comboMatrix (MatrixOff/Dim/Medium/Bright) und SlashDevice.Modes – deutsche Originaltexte
 SLASH_BRIGHTNESS = {"Aus": 0, "Dunkel": 85, "Mittel": 170, "Hell": 255}
 SLASH_MODES = ["Bounce", "Slash", "Loading", "Bit Stream", "Transmission", "Flow", "Flux", "Phantom",
                "Spectrum", "Hazard", "Interfacing", "Ramp", "Game Over", "Start", "Buzzer", "Static",
                "Ladezustand", "Audio Visualisierung", "Dark"]
-# asusctl-Namen (rog-slash); "Dark" = Leiste aus
-SLASH_ASUSCTL = {"Bounce": "Bounce", "Slash": "Slash", "Loading": "Loading", "Bit Stream": "BitStream",
-                 "Transmission": "Transmission", "Flow": "Flow", "Flux": "Flux", "Phantom": "Phantom",
-                 "Spectrum": "Spectrum", "Hazard": "Hazard", "Interfacing": "Interfacing", "Ramp": "Ramp",
-                 "Game Over": "GameOver", "Start": "Start", "Buzzer": "Buzzer", "Static": "Static",
-                 "Ladezustand": "BatteryLevel", "Audio Visualisierung": "Static"}
-
-
-def kbd_aura(mode_label, color_hex):
-    mode = AURA_MODES.get(mode_label, "static")
-    c = color_hex.lstrip("#")
-    if mode == "static":
-        cmd = ["asusctl", "aura", "effect", "static", "-c", c]
-    elif mode == "breathe":
-        cmd = ["asusctl", "aura", "effect", "breathe", "--colour", c, "--colour2", "000000", "--speed", "med"]
-    elif mode == "rainbow-cycle":
-        cmd = ["asusctl", "aura", "effect", "rainbow-cycle", "--speed", "med"]
-    else:
-        cmd = ["asusctl", "aura", "effect", "flash", "-c", c]
-    return run(cmd)
-
-
-def kbd_brightness(level):
-    return run(["asusctl", "leds", "set", KBD_LEVELS.get(level, "high")])
-
-
-def kbd_brightness_get():
-    ok, out = run(["asusctl", "leds", "get"], timeout=5)
-    if ok:
-        low = out.lower()
-        for k in ("off", "low", "med", "high"):
-            if low.rstrip().endswith(k):
-                return k
-    return None
 
 
 _slash_supported = None
