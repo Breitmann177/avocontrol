@@ -3,6 +3,12 @@
 <p align="center"><img src="data/io.github.breitmann177.Avocontrol.svg" width="112" alt="Avocontrol"></p>
 
 <p align="center">
+  <a href="https://github.com/Breitmann177/avocontrol/actions/workflows/tests.yml"><img src="https://github.com/Breitmann177/avocontrol/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest"><img src="https://img.shields.io/github/v/release/Breitmann177/avocontrol" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Breitmann177/avocontrol" alt="License: GPL-3.0"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Linux-Avocontrol-3f7d2c?style=for-the-badge&logo=linux&logoColor=white" alt="Download Avocontrol for Linux"></a>
   &nbsp;
   <a href="https://github.com/seerge/g-helper/releases/latest"><img src="https://img.shields.io/badge/Windows-G--Helper-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download G-Helper for Windows"></a>
