@@ -62,7 +62,7 @@ When reporting compatibility, include the model and the `[hw] …` line printed 
   | openSUSE Tumbleweed | current | zypper |
 
 - `sudo` rights for the installation
-- `install.sh` installs Python 3, PyGObject, GTK 4, libadwaita, python-evdev, colord, polkit/pkexec, WirePlumber and playerctl with your package manager (plus the AppIndicator extension on GNOME, except on Ubuntu where it is built in).
+- `install.sh` installs Python 3, PyGObject (with its cairo binding), GTK 4, libadwaita, python-evdev, colord, polkit/pkexec, WirePlumber and playerctl with your package manager (plus the AppIndicator extension on GNOME, except on Ubuntu where it is built in).
 - `asusctl`/`supergfxctl` are optional. On Fedora the installer adds them from the `lukenukem/asus-linux` COPR; on other distributions see [asus-linux.org](https://asus-linux.org). Avocontrol talks to the kernel interfaces directly, so all controls work without them.
 
 ## Installation

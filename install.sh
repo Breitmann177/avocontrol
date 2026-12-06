@@ -47,11 +47,11 @@ green "$(t "Abhängigkeiten installieren ($DISTRO, $PM)" "Installing dependencie
 GNOME=0; [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]] && GNOME=1
 case $PM in
     dnf)
-        PKGS=(python3 python3-gobject gtk4 libadwaita python3-evdev colord polkit wireplumber playerctl)
+        PKGS=(python3 python3-gobject python3-cairo gtk4 libadwaita python3-evdev colord polkit wireplumber playerctl)
         [[ $GNOME == 1 ]] && PKGS+=(gnome-shell-extension-appindicator)
         sudo dnf install -y "${PKGS[@]}" ;;
     apt)
-        PKGS=(python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-graphene-1.0 python3-evdev colord
+        PKGS=(python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-graphene-1.0 python3-evdev colord
               wireplumber playerctl)
         sudo apt-get update
         # Ab Ubuntu 24.04 / Debian 12 ist pkexec ein eigenes Paket, davor heißt es policykit-1
@@ -59,11 +59,11 @@ case $PM in
         [[ $GNOME == 1 ]] && ! dpkg -s ubuntu-desktop >/dev/null 2>&1 && PKGS+=(gnome-shell-extension-appindicator)
         sudo apt-get install -y "${PKGS[@]}" ;;
     pacman)
-        PKGS=(python python-gobject gtk4 libadwaita python-evdev colord polkit wireplumber playerctl)
+        PKGS=(python python-gobject python-cairo gtk4 libadwaita python-evdev colord polkit wireplumber playerctl)
         [[ $GNOME == 1 ]] && PKGS+=(gnome-shell-extension-appindicator)
         sudo pacman -S --needed --noconfirm "${PKGS[@]}" ;;
     zypper)
-        PKGS=(python3 python3-gobject python3-gobject-Gdk typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1
+        PKGS=(python3 python3-gobject python3-gobject-cairo python3-gobject-Gdk typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1
               typelib-1_0-Graphene-1_0 python3-evdev colord polkit wireplumber playerctl)
         [[ $GNOME == 1 ]] && PKGS+=(gnome-shell-extension-appindicator)
         sudo zypper --non-interactive install "${PKGS[@]}" ;;
