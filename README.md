@@ -11,15 +11,15 @@
 <p align="center">
   <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Linux-Avocontrol-3f7d2c?style=for-the-badge&logo=linux&logoColor=white" alt="Download Avocontrol for Linux"></a>
   &nbsp;
-  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Windows.zip"><img src="https://img.shields.io/badge/Windows-Avocontrol-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download Avocontrol for Windows"></a>
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Setup.exe"><img src="https://img.shields.io/badge/Windows-Avocontrol-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download Avocontrol for Windows"></a>
 </p>
 
 | Your system | Download | Runs on |
 | --- | --- | --- |
 | **Linux** (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE) | [Avocontrol.tar.gz](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz) – Linux edition | Linux only |
-| **Windows** 10/11 | [Avocontrol-Windows.zip](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Windows.zip) – Windows edition | Windows only |
+| **Windows** 10/11 | [Avocontrol-Setup.exe](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Setup.exe) – Windows edition (installer; or [ZIP](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Windows.zip)) | Windows only |
 
-The two downloads are separate: the Linux archive contains no Windows files and the Windows ZIP contains only the Windows program. See [Windows edition](#windows-edition) below.
+The downloads are separate: the Linux archive contains no Windows files and the Windows setup/ZIP contain only the Windows program. See [Windows edition](#windows-edition) below.
 
 An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops on Linux (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE; GNOME, KDE or Cinnamon), written in Python 3 with PyGObject, GTK4 and Libadwaita. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports.
 
@@ -156,16 +156,18 @@ Settings are stored per user in `~/.config/avocontrol/config.json` and are kept 
 
 ## Windows edition
 
-The Windows edition (`windows/`) is a port of Avocontrol for Windows 10/11 with the same modes, fan curve presets, power limits, German/English texts and look. Instead of Linux kernel drivers it talks to the firmware through ASUS's `ATKACPI` driver ("ASUS System Control Interface", installed with MyASUS or Windows Update), with the same device IDs G-Helper uses. It is written in Python with Qt (PySide6) and built into `Avocontrol.exe` by GitHub Actions on Windows.
+The Windows edition (`windows/`) is a 1:1 port of the Linux interface – same windows, layout, colours, texts (German/English) and features – for Windows 10/11. Instead of Linux kernel drivers it talks to the firmware through ASUS's `ATKACPI` driver ("ASUS System Control Interface", installed with MyASUS or Windows Update), with the same device IDs G-Helper uses, and to the keyboard/Slash controller over USB HID. It is written in Python with Qt (PySide6). All windows have a fixed size like on Linux.
 
-- Performance modes Silent, Balanced and Turbo: firmware mode, Windows power mode, CPU boost, power limits (PL1/PL2, CPU limit under GPU load, Dynamic Boost, temperature limit) and fan curves; from 85 °C every fan runs at least 20 %
-- GPU modes Eco, Standard, Optimized (Eco on battery) and Ultimate (MUX, asks for a restart)
-- Refresh rate of the laptop panel (Auto / lowest / highest), panel overdrive where supported
-- Keyboard lighting (Aura over USB HID on ROG models, ACPI brightness on TUF), battery charge limit, temperatures and fan speeds, tray icon, autostart and update check
+- Performance modes (also your own), Windows power mode, CPU boost, power limits and fan curves for CPU, GPU and middle fan; from 85 °C every fan runs at least 20 %
+- GPU modes Eco, Standard, Optimized (Eco on battery) and Ultimate (MUX, asks for a restart). Before Eco, Avocontrol checks with `nvidia-smi` whether programs use the RTX and asks (cancel / retry / after restart); the switch waits until Windows has really removed or added the NVIDIA adapter
+- Screen: refresh rate (Auto / lowest / highest), flicker-free dimming, Splendid modes, colour temperature and gamut (ASUS colour profiles), OLED care with OLED protection and the 2-minute screen saver
+- Keyboard lighting and power states (Aura over USB HID), Slash Lighting, FN-Lock, M-keys/Copilot key bindings, boot sound, charge limit (also one-time 100 %), automation on AC/battery, ASUS services start/stop, tray icon, autostart, updates (Avocontrol, ASUS BIOS/firmware and drivers)
 
-**Installation:** download `Avocontrol-Windows.zip`, extract the `Avocontrol` folder to a permanent place and start `Avocontrol.exe`. The program is not signed, so SmartScreen may warn on the first start ("More info" → "Run anyway"). Do not run Armoury Crate at the same time. Settings and a log file are in `%APPDATA%\Avocontrol`; `Avocontrol.exe --selftest --report report.json` writes a hardware report for bug reports. To remove it, turn off "Run on startup" and delete the folder.
+**Installation:** download `Avocontrol-Setup.exe`, start it and click **Install** – Avocontrol is installed for your user (no administrator rights, `%LOCALAPPDATA%\Programs\Avocontrol`, Start menu and desktop shortcut, autostart) and starts by itself. Updates from inside the app install the same way. Remove it under *Settings → Apps → Installed apps*; your settings in `%APPDATA%\Avocontrol` are kept. Without the setup: extract `Avocontrol-Windows.zip` and double-click `Avocontrol.exe`, which opens the same install window.
 
-**Development:** `cd windows && pip install -r requirements.txt && python -m avocontrol_win` (`--demo` simulates a laptop, so the interface can also be tried on Linux). Unit tests: `python -m unittest discover -s tests`.
+`Avocontrol.exe` is the unmodified, Authenticode-signed `pythonw.exe` of the Python Software Foundation (all other binaries are signed by Python, Qt or Microsoft or come unchanged from PyPI), so Windows 11 *Smart App Control* lets the installed app run. The setup itself is not signed: SmartScreen may warn ("More info" → "Run anyway"), and on PCs with Smart App Control turned on Windows may block it – then use the ZIP. Do not run Armoury Crate at the same time. `Avocontrol.exe -m avocontrol_win --selftest --report report.json` writes a hardware report for bug reports.
+
+**Development:** `cd windows && pip install -r requirements.txt && python -m avocontrol_win` (`--demo` simulates a laptop). Unit tests: `python -m unittest discover -s tests`. Build: `python tools/build_dist.py` (dist folder + ZIP) and `pyinstaller setup.spec` (setup).
 
 ## Platform, Windows and dual boot
 

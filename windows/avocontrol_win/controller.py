@@ -1,46 +1,127 @@
-"""Application logic of the Windows edition, independent of the user interface.
+"""Logik der Windows-Ausgabe – gleiche Schnittstelle wie avocontrol/controller.py der Linux-Ausgabe,
+damit die Oberfläche 1:1 dieselbe bleibt.
 
-Hardware calls run one after another on a worker thread; results are handed back through
-``post`` (the UI passes a function that runs a callable on its own thread).
+Hardwarezugriffe laufen nacheinander in einem Arbeits-Thread; Ergebnisse kommen über ``post``
+(führt eine Funktion im Qt-Thread aus) zurück. Ereignisse (``emit``) gibt es nur im Qt-Thread.
 """
 import logging
 import queue
+import re
 import threading
 import time
+from dataclasses import dataclass
 
 from . import acpi as A
-from . import winapi
+from . import i18n, winapi
 from .config import FAN_MAX_RPM, FANS
+from .display import Display
+from .i18n import N_, _
+from .keyboard import Slash
 
 log = logging.getLogger("avocontrol")
 
-GPU_MODES = ("eco", "standard", "ultimate", "optimized")
+GPU_LABELS = {"eco": N_("Eco"), "standard": N_("Standard"), "ultimate": N_("Ultimativ"),
+              "optimized": N_("Optimiert"), None: "–"}
+BUILTIN_MODE_NAMES = (N_("Leise"), N_("Ausbalanciert"), N_("Turbo"))
+CUSTOM_MODE_NAME = re.compile(r"Benutzerdefiniert (\d+)")
+
+# Leistungsgrenzen: Armoury-Attributname der Linux-Ausgabe → ATKACPI-Geräte (erstes unterstütztes)
+LIMIT_DEVICES = {
+    "ppt_pl1_spl": (A.PPT_APUA3,),
+    "ppt_pl2_sppt": (A.PPT_APUA0,),
+    "ppt_apu_sppt": (A.PPT_CROSS9F, A.PPT_TOTAL9A),
+    "nv_dynamic_boost": (A.PPT_GPUC0,),
+}
+GPU_SWITCH_TIMEOUT = 25           # s, bis Windows die dGPU entfernt bzw. wieder eingebunden hat
+
+
+def gpu_label(mode):
+    return _(GPU_LABELS[mode]) if mode in GPU_LABELS and mode else (str(mode) if mode else "–")
+
+
+@dataclass
+class Telemetry:
+    cpu_temp: float = None
+    gpu_temp: float = None
+    cpu_fan: int = None
+    gpu_fan: int = None
+    mid_fan: int = None
+    battery: float = None
+    bat_watts: float = None
+    bat_status: str = None
+    on_ac: bool = True
+    charge_limit: int = None
 
 
 class Controller:
-    def __init__(self, cfg, acpi, keyboard, post=None):
+    def __init__(self, cfg, acpi, keyboard, post=None, dry_run=False):
         self.cfg = cfg
         self.acpi = acpi
         self.kbd = keyboard
+        self.slash = Slash(keyboard.devices, long=winapi.board_name().upper().startswith(
+            ("GA405", "GU405", "GU606", "GX651")))
+        self.dry_run = dry_run
         self.post = post or (lambda fn: fn())
+        self.display = Display()
         self.listeners = []
-        self.gpu_state = None          # eco | standard | ultimate | None
+        self.gpu_hw = None
+        self.gpu_pending = None
         self.gpu_busy = False
-        self.display = None
-        self.rates = []
-        self.current_hz = None
-        self.on_ac = None
-        self.fans = [f for f in FANS if acpi.connected and acpi.fan_rpm(f) is not None] or ["cpu", "gpu"]
+        self._boot_mux = None
+        self.on_ac = True
+        self.rates, self.current_hz = [], None
+        self.telemetry = Telemetry(charge_limit=cfg["charge_limit"])
+        self.toast = lambda msg: log.info("toast: %s", msg)
+        self.osd = lambda title, body="": None
+        self.ask_reboot = lambda msg: None
+        self.ask_logout = lambda msg: None
+        self.ask_eco_busy = lambda names, retry, schedule: None
+        self.ask_restart_app = lambda: None
+        self.ask_gamma_unlock = lambda: None
         self._queue = queue.Queue()
+        self._tele_busy = False
+        self._last_tick = time.monotonic()
+        self._ticks = 0
+        self._gpu_temp_at = 0
+        self._oneshot = False
         threading.Thread(target=self._worker, name="avocontrol-hw", daemon=True).start()
+        self.caps = self._capabilities()
+        log.info("[hw] %s · fans %s · dGPU %s · RGB %s · Slash %s", winapi.model_title(), self.caps["fans"],
+                 self.caps["dgpu"], self.caps["aura"], self.caps["slash"])
 
-    # ------------------------------------------------------------------ plumbing
+    # ------------------------------------------------------------------ Ausstattung
+    def _capabilities(self):
+        a = self.acpi
+        con = a.connected
+        fans = [f for f in FANS if con and a.supported(A.FAN_IDS[f])]
+        armoury = {}
+        for name, devices in LIMIT_DEVICES.items():
+            if con and any(a.supported(d) for d in devices):
+                armoury[name] = {}
+        dgpu = con and (a.supported(A.GPU_ECO_ROG) or a.supported(A.GPU_MUX_ROG))
+        return {
+            "dgpu": dgpu or winapi.nvidia_present(),
+            "mux": con and a.has_mux(),
+            "fans": fans or ["cpu", "gpu"],
+            "fan_curves": con and any(a.supported(A.CURVE_IDS[f]) or a.supported(A.FAN_IDS[f]) for f in FANS),
+            "armoury": armoury,
+            "tcc": con and a.supported(A.PPT_TEMP9E),
+            "rapl": False,
+            "aura": self.kbd.rgb(),
+            "kbd_led": self.kbd.available() or (con and a.supported(A.TUF_KB_BRIGHTNESS)),
+            "fn_lock": con and a.supported(A.FN_LOCK),
+            "slash": self.slash.supported(),
+            "boot_sound": con and a.supported(A.BOOT_SOUND),
+            "connected": con,
+        }
+
+    # ------------------------------------------------------------------ Ereignisse / Thread
     def connect(self, fn):
         self.listeners.append(fn)
 
     def emit(self, event, data=None):
         for fn in list(self.listeners):
-            self.post(lambda fn=fn: fn(event, data))
+            fn(event, data)
 
     def submit(self, fn, done=None):
         self._queue.put((fn, done))
@@ -50,78 +131,129 @@ class Controller:
             fn, done = self._queue.get()
             try:
                 result = fn()
-            except Exception as e:      # noqa: BLE001 – keep the worker alive, report the error
+            except Exception as e:      # noqa: BLE001 – Arbeits-Thread am Leben halten, Fehler melden
                 log.exception("hardware call failed")
                 result = e
             if done is not None:
                 self.post(lambda d=done, r=result: d(r))
 
     def wait_idle(self, timeout=10):
-        """Block until all queued hardware calls ran (tests, --selftest)."""
         ev = threading.Event()
         self._queue.put((ev.set, None))
         return ev.wait(timeout)
 
-    # ------------------------------------------------------------------ startup
+    # ------------------------------------------------------------------ Start
     def startup(self, apply=True):
-        on_ac, _pct = winapi.power_status()
-        self.on_ac = on_ac
+        self.on_ac, _pct = winapi.power_status()
+        self.on_ac = self.on_ac is not False
         self.refresh_display()
-        self.refresh_gpu()
-        if not apply:
+        self.refresh_gpu(self._apply_eco_after_reboot if apply else None, first=True)
+        if not apply or self.dry_run:
             return
+        if self.cfg["autostart"] and not winapi.autostart_enabled():
+            winapi.set_autostart(True)
         self.apply_mode()
         self.apply_charge_limit()
         self.apply_kbd()
+        self.apply_kbd_power()
+        if self.cfg["fn_lock"] and self.caps["fn_lock"]:
+            self.set_fn_lock(True, quiet=True)
+        if self.cfg["overdrive"] is not None and self.acpi.overdrive_supported():
+            self.submit(lambda: self.acpi.set_overdrive(self.cfg["overdrive"]))
         self.apply_screen()
-        if self.cfg["overdrive"] is not None:
-            self.set_overdrive(self.cfg["overdrive"])
-        if self.cfg["gpu_pref"] == "optimized":
-            self.apply_optimized()
+        c = self.cfg
+        if c["dim"] != 100 or c["splendid"] != "Default" or c["color_temp"] != "Neutral":
+            self.set_color(apply_only=True)
+        if c["gamut"] != "DCIP3":
+            self.set_gamut(c["gamut"])
+        if self.caps["slash"]:
+            self.apply_slash(with_options=True)
+        if c["oled"].get("protect"):
+            self.submit(lambda: None)        # Werte sind gesetzt; beim Ausschalten werden sie zurückgeholt
 
-    # ------------------------------------------------------------------ performance modes
+    # ------------------------------------------------------------------ Modi
+    def mode_name(self, mid=None):
+        name = self.cfg.mode_by_id(mid or self.cfg["current_mode"])["name"]
+        if name in BUILTIN_MODE_NAMES:
+            return _(name)
+        m = CUSTOM_MODE_NAME.fullmatch(name)
+        if m:
+            return _("Benutzerdefiniert {n}").format(n=m.group(1))
+        return name
+
     def mode_label(self, mid=None):
-        from .i18n import _
-        m = self.cfg["modes"][mid or self.cfg["current_mode"]]
-        return _(m["name"])
+        mid = mid or self.cfg["current_mode"]
+        m = self.cfg.mode_by_id(mid)
+        plus = "+" if (m["limits_enabled"] or m["curves_enabled"]) and mid != "turbo" else ""
+        watt = f" {m['pl1']}W" if m["limits_enabled"] else ""
+        return f"{self.mode_name(mid)}{plus}{watt}"
 
-    def set_mode(self, mid):
+    def set_language(self, choice):
+        if choice not in i18n.CHOICES or choice == self.cfg["language"]:
+            return False
+        before = i18n.resolve(self.cfg["language"])
+        self.cfg["language"] = choice
+        if i18n.resolve(choice) != before:
+            self.ask_restart_app()
+        return True
+
+    def set_mode(self, mid, osd=True):
         if mid not in self.cfg["modes"]:
             return
         self.cfg["current_mode"] = mid
-        self.apply_mode(mid)
+        self.apply_mode()
         self.emit("mode", mid)
+        if osd:
+            self.osd(_("Leistungsmodus"), self.mode_label())
 
     def cycle_mode(self):
         order = self.cfg["mode_order"]
         cur = self.cfg["current_mode"]
-        nxt = order[(order.index(cur) + 1) % len(order)] if cur in order else order[0]
-        self.set_mode(nxt)
+        self.set_mode(order[(order.index(cur) + 1) % len(order)] if cur in order else order[0])
 
     def apply_mode(self, mid=None):
-        m = dict(self.cfg["modes"][mid or self.cfg["current_mode"]])
+        m = dict(self.cfg.mode_by_id(mid or self.cfg["current_mode"]))
+        if self.dry_run:
+            self.emit("applied", None)
+            return
 
         def run():
-            results = {}
+            res = {}
             if self.acpi.connected:
-                results["mode"] = self.acpi.set_performance_mode(m["base"])
-            results["power"] = winapi.set_power_mode(m["power_mode"])
-            results["boost"] = winapi.set_cpu_boost(m["cpu_boost"])
+                res["mode"] = self.acpi.set_performance_mode(m["base"])
+            res["power"] = winapi.set_power_mode(m["power_mode"])
+            res["boost"] = winapi.set_cpu_boost(m["cpu_boost"])
             if self.acpi.connected and (m["curves_enabled"] or m["limits_enabled"]):
-                time.sleep(0.5)          # the firmware loads its own curves/limits with the mode
+                time.sleep(0.5)          # die Firmware lädt mit dem Modus ihre eigenen Kurven/Grenzen
                 if m["curves_enabled"]:
-                    results["fans"] = self._write_curves(m)
+                    res["fans"] = self._write_curves(m)
                 if m["limits_enabled"]:
-                    results["limits"] = self._write_limits(m)
-            log.info("mode %s (%s): %s", m["name"], m["base"], results)
-            return results
-        self.submit(run)
+                    res["limits"] = self._write_limits(m)
+            log.info("mode %s (%s): %s", m["name"], m["base"], res)
+            return res
+        self.submit(run, lambda _r: self.emit("applied", None))
+
+    def apply_limits(self):
+        m = dict(self.cfg.mode)
+        if m["limits_enabled"] and not self.dry_run:
+            self.submit(lambda: self._write_limits(m), lambda _r: self.emit("mode_label", None))
+        self.emit("mode_label", self.cfg["current_mode"])
+
+    def apply_fans(self):
+        """Kurven an (schreiben) oder aus (Firmware-Modus neu setzen lädt die Werkskurven)."""
+        m = dict(self.cfg.mode)
+        if self.dry_run:
+            self.emit("mode_label", None)
+            return
+        if m["curves_enabled"]:
+            self.submit(lambda: self._write_curves(m))
+        else:
+            self.apply_mode()
+        self.emit("mode_label", self.cfg["current_mode"])
 
     def _write_curves(self, m):
         ok = True
-        for fan in FANS:
-            if fan == "mid" and "mid" not in self.fans:
-                continue
+        for fan in self.caps["fans"]:
             curve = A.build_curve(m["curves"][fan], FAN_MAX_RPM[fan])
             ok &= self.acpi.set_fan_curve(fan, curve) == 1
         return ok
@@ -129,217 +261,503 @@ class Controller:
     def _write_limits(self, m):
         a = self.acpi
         written = {}
+        pl1, pl2 = int(m["pl1"]), max(int(m["pl1"]), int(m["pl2"]))
+        if a.supported(A.PPT_APUA3):
+            written["pl1"] = a.set(A.PPT_APUA3, pl1)
         if a.supported(A.PPT_APUA0):
-            written["pl1"] = a.set(A.PPT_APUA3, int(m["pl1"]))
-            written["pl2"] = a.set(A.PPT_APUA0, max(int(m["pl1"]), int(m["pl2"])))
-        for key, dev in (("cross", A.PPT_CROSS9F), ("cross_old", A.PPT_TOTAL9A)):
+            written["pl2"] = a.set(A.PPT_APUA0, pl2)
+        for dev in LIMIT_DEVICES["ppt_apu_sppt"]:
             if a.supported(dev):
-                written[key] = a.set(dev, int(m["cross"]))
-        if a.supported(A.PPT_GPUC0) and self.gpu_state != "eco":
+                written["cross"] = a.set(dev, int(m["cross"]))
+                break
+        if a.supported(A.PPT_GPUC0) and self.gpu_hw in ("standard", "ultimate"):
             written["dyn_boost"] = a.set(A.PPT_GPUC0, int(m["dyn_boost"]))
         if a.supported(A.PPT_TEMP9E):
             written["temp"] = a.set(A.PPT_TEMP9E, int(m["temp_limit"]))
         return written
 
-    def limits_supported(self):
-        return {"pl": self.acpi.supported(A.PPT_APUA0),
-                "cross": self.acpi.supported(A.PPT_CROSS9F) or self.acpi.supported(A.PPT_TOTAL9A),
-                "dyn_boost": self.acpi.supported(A.PPT_GPUC0),
-                "temp": self.acpi.supported(A.PPT_TEMP9E)}
-
-    def factory_curves(self, mid):
-        """Firmware curves for the mode's base, [[temp, rpm] x8] per fan (missing fans left out)."""
-        base = self.cfg["modes"][mid]["base"]
+    def factory_curves_rpm(self, mid):
+        base = self.cfg.mode_by_id(mid)["base"]
+        cache = getattr(self, "_factory", {})
+        if base in cache:
+            return cache[base]
         out = {}
-        for fan in self.fans:
-            buf = self.acpi.fan_curve(fan, base) if self.acpi.connected else None
-            if buf:
-                out[fan] = A.parse_curve(buf, FAN_MAX_RPM[fan])
+        if self.acpi.connected:
+            for fan in self.caps["fans"]:
+                buf = self.acpi.fan_curve(fan, base)
+                if buf:
+                    out[fan] = A.parse_curve(buf, FAN_MAX_RPM[fan])
+        cache[base] = out
+        self._factory = cache
         return out
 
+    def reset_curves(self, mid):
+        factory = self.factory_curves_rpm(mid)
+        if factory:
+            for fan, pts in factory.items():
+                self.cfg.mode_by_id(mid)["curves"][fan] = [list(p) for p in pts]
+            self.cfg.save()
+        else:
+            self.cfg.reset_curves(mid)
+
     # ------------------------------------------------------------------ GPU
-    def refresh_gpu(self, done=None):
+    def refresh_gpu(self, cb=None, first=False):
         def run():
-            return self.acpi.gpu_mode()
+            return self.acpi.gpu_mode() if self.acpi.connected else None
 
-        def finish(state):
-            if not isinstance(state, Exception):
-                self.gpu_state = state
-            self.emit("gpu", self.gpu_state)
-            if done:
-                done(self.gpu_state)
-        self.submit(run, finish)
+        def done(mode):
+            if isinstance(mode, Exception):
+                mode = None
+            mux = None if mode is None else (0 if mode == "ultimate" else 1)
+            if first or self._boot_mux is None:
+                self._boot_mux = mux
+            if mode is None and self.caps["dgpu"]:
+                mode = "standard" if winapi.nvidia_present() else "eco"
+            # Der MUX gilt erst nach dem Neustart: angezeigt wird der laufende Zustand, der neue als „vorgemerkt“
+            if mux is not None and self._boot_mux is not None and mux != self._boot_mux:
+                self.gpu_pending = mode
+                mode = "ultimate" if self._boot_mux == 0 else ("standard" if mode == "ultimate" else mode)
+            else:
+                self.gpu_pending = None
+            self.gpu_hw = mode
+            self.emit("gpu", self.gpu_hw)
+            if cb:
+                cb()
+        self.submit(run, done)
 
-    def has_dgpu(self):
-        return self.gpu_state is not None
+    def gpu_label(self):
+        return gpu_label(self.gpu_hw)
 
-    def gpu_needs_reboot(self, target):
-        """True if switching to target changes the MUX (Ultimate on or off)."""
-        if target == "optimized":
-            target = "eco" if self.on_ac is False else "standard"
-        return (target == "ultimate") != (self.gpu_state == "ultimate")
+    def gpu_block_reason(self, ui_mode):
+        if not self.acpi.connected:
+            return _("ASUS-Treiber (ATKACPI) nicht gefunden.")
+        if ui_mode == "ultimate":
+            if not self.caps["mux"]:
+                return _("Dieses Modell hat keinen MUX-Schalter.")
+            if not self.cfg.data.get("ultimate_enabled", True):
+                return _("Ultimativ ist deaktiviert – wird auf diesem System nicht genutzt.")
+        return None
 
-    def set_gpu(self, target, done=None):
-        """Eco/Standard switch live; Ultimate changes the MUX and needs a reboot (caller asks first).
+    def _schedule_eco_after_reboot(self):
+        self.cfg["eco_after_reboot"] = winapi.boot_id()
+        self.emit("gpu", self.gpu_hw)
+        self.ask_reboot(_("Eco ist vorgemerkt. Avocontrol versucht den Wechsel beim ersten Start nach dem Neustart erneut."))
 
-        done(result) gets "ok", "reboot", "eco_failed" or "unsupported".
-        """
-        if target not in GPU_MODES or self.gpu_busy:
+    def _apply_eco_after_reboot(self):
+        scheduled = self.cfg["eco_after_reboot"]
+        if not scheduled or scheduled == winapi.boot_id() or self.gpu_busy:
             return
-        self.cfg["gpu_pref"] = target
-        if target == "optimized":
-            target = "eco" if self.on_ac is False else "standard"
-        prev = self.gpu_state
+        self.cfg["eco_after_reboot"] = ""
+        if self.gpu_hw != "eco":
+            self._switch_gpu("eco", from_auto=True)
+
+    def set_gpu(self, ui_mode, from_auto=False):
+        why = self.gpu_block_reason(ui_mode)
+        if why:
+            if not from_auto:
+                self.toast(why)
+            self.emit("gpu", self.gpu_hw)
+            return
+        if not from_auto and self.cfg["eco_after_reboot"]:
+            self.cfg["eco_after_reboot"] = ""
+        if ui_mode == "optimized":
+            self.cfg["gpu_pref"] = "optimized"
+            target = self.cfg["optimized_ac_target"] if self.on_ac else "eco"
+            self.emit("gpu", self.gpu_hw)
+            if target != self.gpu_hw and self.gpu_hw != "ultimate":
+                self._switch_gpu(target, from_auto=from_auto)
+            return
+        if not from_auto:
+            self.cfg["gpu_pref"] = ui_mode
+        if ui_mode != self.gpu_hw or self.gpu_pending:
+            self._switch_gpu(ui_mode, from_auto=from_auto)
+        else:
+            self.emit("gpu", self.gpu_hw)
+
+    def _switch_gpu(self, target, from_auto=False):
+        if self.gpu_busy:
+            self.toast(_("GPU-Umschaltung läuft bereits …"))
+            return
+        if self.dry_run:
+            self.gpu_hw = target
+            self.emit("gpu", target)
+            return
+        # Eco wie unter Linux nur, wenn keine Programme die RTX festhalten (Spiele, Browser mit
+        # Hardwarebeschleunigung, KI-Modelle …). Windows würde ihnen die Grafikkarte sonst entziehen.
+        if target == "eco" and self.gpu_hw == "standard" and not from_auto:
+            def checked(apps):
+                if isinstance(apps, Exception):
+                    apps = []
+                if apps:
+                    self.ask_eco_busy(", ".join(apps), lambda: self._switch_gpu("eco"),
+                                      self._schedule_eco_after_reboot)
+                    self.emit("gpu", self.gpu_hw)
+                else:
+                    self._do_switch(target)
+            self.submit(winapi.gpu_apps, checked)
+            return
+        if target == "eco" and from_auto and winapi.gpu_apps():
+            log.info("auto eco skipped: GPU in use")
+            return
+        self._do_switch(target)
+
+    def _do_switch(self, target):
+        prev = self.gpu_hw
         self.gpu_busy = True
         self.emit("gpu_busy", target)
 
         def run():
             a = self.acpi
-            if not a.connected or prev is None:
-                return "unsupported"
             if target == "ultimate":
-                if not a.has_mux():
-                    return "unsupported"
                 a.set_gpu_eco(False)
                 time.sleep(0.5)
-                if a.get(A.GPU_ECO_ROG) == 1:
-                    return "eco_failed"
-                a.set_mux(False)
-                return "reboot"
-            if prev == "ultimate":
-                a.set_mux(True)
+                return "reboot" if a.set_mux(False) == 1 else "failed"
+            if prev == "ultimate" or self._boot_mux == 0:
+                ok = a.set_mux(True) == 1
                 if target == "eco":
                     a.set_gpu_eco(True)
-                return "reboot"
-            a.set_gpu_eco(target == "eco")
-            for _i in range(20):      # Windows needs a moment to remove/add the dGPU
+                return "reboot" if ok else "failed"
+            if self.gpu_pending == "ultimate":           # vorgemerktes Ultimativ zurücknehmen
+                a.set_mux(True)
+            if a.set_gpu_eco(target == "eco") < 0:
+                return "failed"
+            want_nvidia = target == "standard"
+            deadline = time.monotonic() + GPU_SWITCH_TIMEOUT
+            while time.monotonic() < deadline:
                 time.sleep(0.5)
-                if a.gpu_mode() == target:
-                    break
-            if target == "eco" and a.gpu_mode() != "eco":
-                return "eco_failed"
-            return "ok"
+                if a.gpu_mode() == target and winapi.nvidia_present() == want_nvidia:
+                    time.sleep(1.0 if want_nvidia else 0)    # Treiber fertig laden lassen
+                    return "ok"
+            return "ok" if a.gpu_mode() == target else "failed"
 
         def finish(result):
             self.gpu_busy = False
             if isinstance(result, Exception):
-                result = "unsupported"
+                result = "failed"
             log.info("gpu %s -> %s: %s", prev, target, result)
-            self.refresh_gpu()
-            if result == "ok" and self.cfg["modes"][self.cfg["current_mode"]]["limits_enabled"]:
-                self.apply_mode()      # Dynamic Boost only applies with the dGPU on
-            if done:
-                done(result)
+
+            def after():
+                if result == "reboot":
+                    self.ask_reboot(_("Der GPU-Modus wird nach einem Neustart umgeschaltet."))
+                elif result == "failed":
+                    self.toast(_("GPU-Modus konnte nicht auf {mode} gewechselt werden").format(mode=gpu_label(target)))
+                elif self.cfg.mode["limits_enabled"]:
+                    self.apply_mode()          # Dynamic Boost wirkt nur mit eingeschalteter dGPU
+                if result == "ok":
+                    self.osd(_("GPU Modus"), gpu_label(target))
+            self.refresh_gpu(after)
         self.submit(run, finish)
 
-    def apply_optimized(self):
-        if self.cfg["gpu_pref"] != "optimized" or self.gpu_busy or self.gpu_state in (None, "ultimate"):
-            return
-        target = "eco" if self.on_ac is False else "standard"
-        if target != self.gpu_state:
-            self.set_gpu("optimized")
-
-    # ------------------------------------------------------------------ screen
+    # ------------------------------------------------------------------ Bildschirm
     def refresh_display(self):
-        self.display = winapi.internal_display()
-        self.current_hz, self.rates = winapi.refresh_rates(self.display)
+        name = winapi.internal_display()
+        self.current_hz, self.rates = winapi.refresh_rates(name) if name else (None, [])
         return self.current_hz
 
-    def rate_for(self, mode, on_ac=None):
-        if not self.rates:
-            return None
-        lo = next((r for r in self.rates if r >= 60), self.rates[0])
-        hi = self.rates[-1]
-        if mode == "auto":
-            on_ac = self.on_ac if on_ac is None else on_ac
-            return lo if on_ac is False else hi
-        return lo if mode == "min" else hi
+    def screen_rates(self):
+        rates = self.rates or [60, 120]
+        return min(rates), max(rates)
 
     def set_screen(self, mode):
         self.cfg["screen_mode"] = mode
         self.apply_screen()
 
     def apply_screen(self):
-        hz = self.rate_for(self.cfg["screen_mode"])
-        if hz is None:
+        mode = self.cfg["screen_mode"]
+        if len(self.rates) < 2:
+            self.emit("screen", self.current_hz)
             return
+        lo, hi = min(self.rates), max(self.rates)
+        hz = {"auto": hi if self.on_ac else lo, "min": lo, "max": hi}.get(mode, hi)
 
         def run():
-            ok = winapi.set_refresh_rate(self.display, hz)
+            name = winapi.internal_display()
+            ok = winapi.set_refresh_rate(name, hz) if not self.dry_run else True
             self.refresh_display()
             return ok
-        self.submit(run, lambda _r: self.emit("screen", self.current_hz))
 
-    def overdrive_supported(self):
-        return self.acpi.overdrive_supported()
+        def done(ok):
+            if ok is not True:
+                self.toast(_("Bildschirm: {message}").format(message=f"{hz}Hz"))
+            self.emit("screen", self.current_hz)
+        self.submit(run, done)
 
-    def set_overdrive(self, on):
-        self.cfg["overdrive"] = bool(on)
-        self.submit(lambda: self.acpi.set_overdrive(on))
+    def set_color(self, dim=None, splendid=None, temp=None, apply_only=False):
+        c = self.cfg
+        if not apply_only:
+            if dim is not None:
+                c.data["dim"] = int(dim)
+            if splendid is not None:
+                c.data["splendid"] = splendid
+            if temp is not None:
+                c.data["color_temp"] = temp
+            c.save()
+        if self.dry_run:
+            return
+        ok, msg = self.display.set_color(c["dim"], c["splendid"], c["color_temp"])
+        if not ok:
+            self.toast(_("Darstellung: {message}").format(message=msg))
+        elif self.display.limited and not winapi.gamma_unlocked():
+            if not getattr(self, "_gamma_asked", False):
+                self._gamma_asked = True
+                self.ask_gamma_unlock()
 
-    # ------------------------------------------------------------------ battery
+    def unlock_gamma(self):
+        def done(ok):
+            if ok is True:
+                self.set_color(apply_only=True)
+                self.toast(_("Dimmen freigeschaltet"))
+            else:
+                self.toast(_("Freigabe abgebrochen"))
+        self.submit(winapi.unlock_gamma, done)
+
+    def reassert_color(self):
+        if self.dry_run or (self.cfg["dim"] == 100 and self.cfg["splendid"] == "Default"
+                            and self.cfg["color_temp"] == "Neutral"):
+            return
+        if self.display.gamma_drifted():
+            self.set_color(apply_only=True)
+
+    def set_gamut(self, gamut):
+        self.cfg["gamut"] = gamut
+        if self.dry_run:
+            return
+
+        def done(res):
+            if isinstance(res, Exception) or not res[0]:
+                self.toast(_("Farbraum: {message}").format(message=res if isinstance(res, Exception) else res[1]))
+        self.submit(lambda: self.display.set_gamut(gamut), done)
+
+    # ------------------------------------------------------------------ Slash / Tastatur
+    def apply_slash(self, with_options=False):
+        if not self.caps["slash"] or self.dry_run:
+            return
+        s = dict(self.cfg["slash"])
+        brightness = s["brightness"]
+        if not self.on_ac and self.cfg["automation"]["slash_off_battery"]:
+            brightness = "Aus"
+        wake = not getattr(self, "_slash_woken", False)
+        self._slash_woken = True
+        opts = {k: bool(s.get(k)) for k in ("off_on_battery", "off_on_lid", "show_on_boot", "show_on_sleep",
+                                             "battery_warning")} if with_options or wake else None
+        battery = self.telemetry.battery
+
+        def done(ok):
+            if ok is not True:
+                self.toast(_("Slash Lighting") + ": HID")
+        self.submit(lambda: self.slash.apply(s["mode"], brightness, s.get("interval", 0), wake, battery, opts), done)
+
+    def set_slash(self, **kw):
+        s = self.cfg["slash"]
+        s.update(kw)
+        self.cfg["slash"] = s
+        option_keys = {"off_on_battery", "off_on_lid", "show_on_boot", "show_on_sleep", "battery_warning"}
+        self.apply_slash(with_options=bool(option_keys & set(kw)))
+
+    def apply_kbd(self, with_brightness=True):
+        if not (self.caps["aura"] or self.caps["kbd_led"]) or self.dry_run:
+            return
+        k = dict(self.cfg["kbd"])
+        level = k.get("brightness", "high") if with_brightness else None
+
+        def done(ok):
+            if ok is False and self.caps["aura"]:
+                self.toast(_("Tastatur") + ": HID")
+        self.submit(lambda: self.kbd.apply(k.get("mode"), k.get("color", "#ffffff"), level), done)
+
+    def set_kbd(self, mode=None, color=None, brightness=None):
+        k = self.cfg["kbd"]
+        if mode:
+            k["mode"] = mode
+        if color:
+            k["color"] = color
+        if brightness:
+            k["brightness"] = brightness
+        self.cfg["kbd"] = k
+        self.apply_kbd(with_brightness=bool(brightness))
+
+    def apply_kbd_power(self):
+        if not self.caps["aura"] or self.dry_run:
+            return
+        power = dict(self.cfg["kbd"].get("power", {}))
+        self.submit(lambda: self.kbd.set_power(power))
+
+    def set_kbd_power(self, key, active):
+        k = self.cfg["kbd"]
+        k.setdefault("power", {})[key] = active
+        self.cfg["kbd"] = k
+        self.apply_kbd_power()
+
+    # ------------------------------------------------------------------ OLED-Pflege
+    def set_panel_shift(self, enabled):
+        o = self.cfg["oled"]
+        o["panel_shift"] = enabled
+        self.cfg["oled"] = o
+
+    def set_oled_protect(self, enabled):
+        o = self.cfg["oled"]
+        o["protect"] = enabled
+        if not self.dry_run:
+            o["saved"] = winapi.oled_protection(enabled, dict(o.get("saved") or {}))
+        self.cfg["oled"] = o
+
+    def set_fn_lock(self, enabled, quiet=False):
+        self.cfg["fn_lock"] = enabled
+        if not self.caps["fn_lock"]:
+            if not quiet:
+                self.toast(_("Dieses Modell bietet keine FN-Lock-Schnittstelle – bitte Fn+Esc drücken"))
+            self.emit("fn_lock", enabled)
+            return
+        if not self.dry_run:
+            self.submit(lambda: self.acpi.set_fn_lock(enabled))
+        self.emit("fn_lock", enabled)
+        if not quiet:
+            self.osd(_("FN-Lock"), _("an") if enabled else _("aus"))
+
+    def set_boot_sound(self, enabled):
+        if self.caps["boot_sound"] and not self.dry_run:
+            self.submit(lambda: self.acpi.set_boot_sound(enabled))
+
+    def boot_sound(self):
+        return self.acpi.boot_sound() if self.caps["boot_sound"] else None
+
+    # ------------------------------------------------------------------ Akku
     def set_charge_limit(self, value):
         self.cfg["charge_limit"] = max(40, min(100, int(value)))
+        self._oneshot = False
         self.apply_charge_limit()
 
     def apply_charge_limit(self, value=None):
         v = self.cfg["charge_limit"] if value is None else value
-        if self.acpi.connected:
+        self.telemetry.charge_limit = self.cfg["charge_limit"]
+        if self.acpi.connected and not self.dry_run:
             self.submit(lambda: self.acpi.set_charge_limit(v))
 
     def charge_full(self):
-        """Charge to 100 % once; the stored limit applies again at the next start."""
+        """Einmalig auf 100 % laden; danach (voll oder Netzteil ab) gilt wieder die Begrenzung."""
+        self._oneshot = True
         self.apply_charge_limit(100)
-        self.emit("charge_full", 100)
+        self.toast(_("Einmalig auf 100% aufladen"))
 
-    # ------------------------------------------------------------------ keyboard
-    def set_kbd(self, mode=None, color=None, brightness=None):
-        k = dict(self.cfg["kbd"])
-        if mode is not None:
-            k["mode"] = mode
-        if color is not None:
-            k["color"] = color
-        if brightness is not None:
-            k["brightness"] = brightness
-        self.cfg["kbd"] = k
-        self.apply_kbd()
-
-    def apply_kbd(self):
-        k = dict(self.cfg["kbd"])
-        self.submit(lambda: self.kbd.apply(k["mode"], k["color"], k["brightness"]))
-
-    # ------------------------------------------------------------------ power / resume
-    def on_power_poll(self, on_ac, resumed=False):
-        """Called every few seconds by the UI with the AC state."""
-        changed = on_ac is not None and on_ac != self.on_ac
-        self.on_ac = on_ac
-        if resumed:
-            log.info("resume detected – reapplying settings")
-            self.apply_mode()
-            self.apply_charge_limit()
-            self.apply_kbd()
-            self.refresh_gpu()
-        if changed or resumed:
-            if self.cfg["screen_mode"] == "auto":
-                self.apply_screen()
-            self.apply_optimized()
-            self.emit("power", on_ac)
-
-    # ------------------------------------------------------------------ telemetry
-    def telemetry(self):
-        a = self.acpi
-        t = {"cpu_temp": None, "gpu_temp": None, "fans": {}, "discharge": None}
-        if a.connected:
-            t["cpu_temp"] = a.temperature("cpu")
-            if self.gpu_state in ("standard", "ultimate"):
-                t["gpu_temp"] = a.temperature("gpu")
-            for fan in self.fans:
-                t["fans"][fan] = a.fan_rpm(fan)
-            t["discharge"] = a.battery_discharge()
-        t["on_ac"], t["battery"] = winapi.power_status()
-        return t
-
-    # ------------------------------------------------------------------ autostart
+    # ------------------------------------------------------------------ Autostart
     def set_autostart(self, enabled):
         self.cfg["autostart"] = bool(enabled)
-        return winapi.set_autostart(enabled)
+        winapi.set_autostart(enabled)
+
+    def autostart_enabled(self):
+        return winapi.autostart_enabled()
+
+    def set_igpu_floor(self, enabled):
+        f = self.cfg["igpu_floor"]
+        f["enabled"] = enabled
+        self.cfg["igpu_floor"] = f
+
+    # ------------------------------------------------------------------ Dienste
+    def services_running(self):
+        return len(winapi.asus_services_running())
+
+    def set_services(self, start, cb=None):
+        self.submit(lambda: winapi.set_asus_services(start), lambda _r: cb and cb())
+
+    # ------------------------------------------------------------------ Strom / Standby / Takt
+    def power_changed(self, on_ac):
+        if on_ac == self.on_ac:
+            return
+        self.on_ac = on_ac
+        auto = self.cfg["automation"]
+        target = auto["mode_on_ac"] if on_ac else auto["mode_on_battery"]
+        if target and target in self.cfg["modes"] and target != self.cfg["current_mode"]:
+            self.set_mode(target)
+        else:
+            self.apply_mode()          # die Firmware setzt Grenzen beim Netzteilwechsel teils zurück
+        if self.cfg["screen_mode"] == "auto":
+            self.apply_screen()
+        pref = self.cfg["gpu_pref"]
+        if pref == "optimized":
+            self.set_gpu("optimized", from_auto=True)
+        elif auto["auto_eco_battery"] and not on_ac and self.gpu_hw == "standard":
+            self.set_gpu("eco", from_auto=True)
+        if auto["slash_off_battery"] and self.caps["slash"]:
+            self.apply_slash()
+        if self._oneshot and not on_ac:
+            self._oneshot = False
+            self.apply_charge_limit()
+        self.emit("power", on_ac)
+        self.osd(_("Stromquelle"), _("Netzteil") if on_ac else _("Akku"))
+
+    def after_resume(self):
+        log.info("resume – reapplying settings")
+        self._slash_woken = False
+        self.apply_mode()
+        self.apply_charge_limit(100 if self._oneshot else None)
+        self.apply_kbd()
+        self.refresh_display()
+        self.apply_screen()
+        self.set_color(apply_only=True) if self.cfg["dim"] != 100 or self.cfg["splendid"] != "Default" \
+            or self.cfg["color_temp"] != "Neutral" else None
+        if self.caps["slash"]:
+            self.apply_slash()
+        self.refresh_gpu()
+
+    def _read_telemetry(self, want_gpu_temp):
+        a = self.acpi
+        t = Telemetry(charge_limit=self.cfg["charge_limit"])
+        if a.connected:
+            t.cpu_temp = a.temperature("cpu")
+            for fan in FANS:
+                if fan in self.caps["fans"]:
+                    setattr(t, f"{fan}_fan", a.fan_rpm(fan))
+        if want_gpu_temp:
+            t.gpu_temp = winapi.gpu_temperature()
+        else:
+            t.gpu_temp = self.telemetry.gpu_temp if self.gpu_hw in ("standard", "ultimate") else None
+        on_ac, pct = winapi.power_status()
+        t.on_ac = on_ac is not False
+        t.battery = pct
+        t.bat_watts, t.bat_status = winapi.battery_rate()
+        return t
+
+    def tick(self):
+        """Sekundentakt aus dem Qt-Timer."""
+        now = time.monotonic()
+        gap = now - self._last_tick
+        self._last_tick = now
+        self._ticks += 1
+        if gap > 30:                      # der Takt stand: der Laptop hat geschlafen
+            self.after_resume()
+        if self._tele_busy:
+            return
+        self._tele_busy = True
+        want_gpu = self.gpu_hw in ("standard", "ultimate") and now - self._gpu_temp_at >= 5 and not self.gpu_busy
+        if want_gpu:
+            self._gpu_temp_at = now
+
+        def done(t):
+            self._tele_busy = False
+            if isinstance(t, Exception):
+                return
+            self.telemetry = t
+            self.power_changed(t.on_ac)
+            if self._oneshot and t.battery is not None and t.battery >= 100:
+                self._oneshot = False
+                self.apply_charge_limit()
+            if self._ticks % 60 == 0 and self.cfg["slash"]["mode"] == "Ladezustand":
+                self.apply_slash()
+            if self._ticks % 5 == 0 and not self.gpu_busy:
+                self._check_gpu_external()
+            self.emit("telemetry", t)
+        self.submit(lambda: self._read_telemetry(want_gpu), done)
+
+    def _check_gpu_external(self):
+        """Andere Programme (G-Helper, Armoury Crate) können die GPU umschalten → Anzeige nachführen."""
+        def run():
+            return self.acpi.gpu_mode() if self.acpi.connected else None
+
+        def done(mode):
+            if isinstance(mode, Exception) or mode is None or self.gpu_busy:
+                return
+            shown = self.gpu_pending or self.gpu_hw
+            if mode != shown and not (mode == "standard" and shown == "ultimate" and self.gpu_pending is None
+                                      and self._boot_mux == 0):
+                self.refresh_gpu()
+        self.submit(run, done)

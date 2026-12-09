@@ -1,11 +1,16 @@
-"""Persistent settings in %APPDATA%\\Avocontrol\\config.json."""
+"""Persistente Einstellungen in %APPDATA%\\Avocontrol\\config.json.
+
+Gleiche Schlüssel und Voreinstellungen wie die Linux-Ausgabe (avocontrol/config.py), dazu
+die Windows-eigenen Werte (Ladebegrenzung und Panel Overdrive liegen unter Windows nicht
+in einem Systemdienst, sondern werden beim Start gesetzt).
+"""
 import copy
 import json
 import os
 import re
 from pathlib import Path
 
-from . import winapi
+from . import APP_NAME, GHELPER_BASE, VERSION, winapi  # noqa: F401 – re-exported
 from .i18n import CHOICES as LANGUAGE_CHOICES
 
 
@@ -17,12 +22,11 @@ def config_dir():
     return Path(base) / "Avocontrol"
 
 
-# Scale of the fan curve charts: G-Helper shows % of the maximum speed as RPM.
+# Skala der Lüfterkurven-Diagramme (G-Helper zeigt % der Maximaldrehzahl als RPM)
 FAN_MAX_RPM = {"cpu": 6400, "gpu": 6400, "mid": 10000}
 FANS = ("cpu", "gpu", "mid")
 
-# The curve presets are the same as in the Linux edition (avocontrol/config.py);
-# tests/test_config.py checks that they stay identical.
+# Profile wie in der Linux-Ausgabe; tests/test_config.py prüft, dass sie gleich bleiben.
 QUIET_CURVES = {
     "cpu": [[30, 0], [50, 0], [60, 0], [65, 0], [70, 2600], [80, 3000], [90, 3300], [100, 3600]],
     "gpu": [[30, 0], [50, 0], [60, 0], [65, 0], [70, 2900], [80, 3250], [90, 3500], [100, 3750]],
@@ -41,20 +45,22 @@ TURBO_CURVES = {
 
 POWER_MODES = ["Power Saver", "Balanced", "Performance"]
 CPU_BOOST = ["Disabled", "Enabled", "Aggressive", "Efficient Enabled", "Efficient Aggressive"]
+HYSTERESIS = ["Niedrig", "Mittel", "Hoch"]
 KBD_MODES = ["Statisch", "Atmend", "Farbzyklus", "Stroboskop"]
-KBD_BRIGHTNESS = ["off", "low", "medium", "high"]
+KBD_LEVELS = ["off", "low", "med", "high"]
 
 
 def _mode(name, base, power_mode, boost, limits, pl1, pl2, cross, dyn, temp, curves_on, curves):
     return {
         "name": name,
-        "base": base,                 # quiet | balanced | performance (firmware mode)
-        "power_mode": power_mode,     # Windows power mode overlay
-        "cpu_boost": boost,           # processor performance boost mode
+        "base": base,                 # quiet | balanced | performance (Firmware-Modus)
+        "power_mode": power_mode,     # Windows-Energiemodus (Overlay)
+        "cpu_boost": boost,           # Prozessor-Leistungssteigerungsmodus
         "limits_enabled": limits,
         "pl1": pl1, "pl2": pl2, "cross": cross, "dyn_boost": dyn, "temp_limit": temp,
         "curves_enabled": curves_on,
         "curves": copy.deepcopy(curves),
+        "hyst_up": 1, "hyst_down": 1,
     }
 
 
@@ -73,8 +79,6 @@ def default_modes(tuned):
             "turbo": _mode("Turbo", "performance", "Performance", "Aggressive",
                            False, 110, 140, 90, 25, 100, True, TURBO_CURVES),
         }
-    # Other models: firmware mode and Windows power mode only; fans and watts stay with
-    # the firmware until the user sets curves or limits (like G-Helper on first start).
     return {
         "quiet": _mode("Leise", "quiet", "Power Saver", "Enabled",
                        False, 35, 45, 35, 5, 95, False, QUIET_CURVES),
@@ -93,19 +97,49 @@ def defaults(tuned=None):
         "current_mode": "quiet" if tuned else "balanced",
         "mode_order": ["quiet", "balanced", "turbo"],
         "modes": default_modes(tuned),
-        "gpu_pref": "",                 # eco | standard | ultimate | optimized ("" = only show)
+        "gpu_pref": "",                 # eco | standard | ultimate | optimized ("" = nur anzeigen)
+        "eco_after_reboot": "",         # Startzeit des Systems, bei der Eco vorgemerkt wurde
+        "ultimate_enabled": True,       # unter Windows funktioniert der MUX-Wechsel (Neustart)
+        "optimized_ac_target": "standard",
         "screen_mode": "max",           # auto | min | max
-        "overdrive": None,              # None = leave the firmware value alone
-        "kbd": {"mode": "Statisch", "color": "#ffffff", "brightness": "high"},
+        "overdrive": None,              # None = Firmware-Wert nicht anfassen
+        "dim": 100,
+        "splendid": "Default",
+        "color_temp": "Neutral",
+        "gamut": "DCIP3",
+        "slash": {"brightness": "Dunkel", "mode": "Dark", "interval": 0,
+                  "off_on_battery": True, "off_on_lid": True,
+                  "show_on_boot": True, "show_on_shutdown": True,
+                  "show_on_sleep": False, "battery_warning": True},
+        "kbd": {"mode": "Statisch", "color": "#ffffff", "brightness": "high",
+                "power": {"awake": True, "boot": True, "sleep": False, "shutdown": False}},
+        "overlay": False,
+        "fn_lock": True,
+        "fans_snap": True,
+        "igpu_floor": {"enabled": True, "mhz": 1000},
         "charge_limit": 80,
         "autostart": True,
         "updates": {"auto": True, "skip_version": "", "last_check": 0},
+        "keybinds": {
+            "KEY_PROG3": {"action": "toggle_window", "command": ""},   # ROG / Armoury-Taste
+            "KEY_PROG4": {"action": "toggle_window", "command": ""},   # M4
+            "KEY_PROG1": {"action": "toggle_window", "command": ""},
+            "KEY_FN_F5": {"action": "cycle_mode", "command": ""},      # Fn+F5 Lüftertaste
+            "KEY_F23": {"action": "none", "command": ""},              # Copilot
+        },
+        "automation": {
+            "mode_on_ac": "",
+            "mode_on_battery": "",
+            "auto_eco_battery": False,
+            "slash_off_battery": True,
+        },
+        "oled": {"panel_shift": False, "protect": False, "saved": {}},
     }
 
 
 def _merge(dst, src):
     for k, v in src.items():
-        if k in dst and isinstance(dst[k], dict) and isinstance(v, dict) and k != "modes":
+        if k in dst and isinstance(dst[k], dict) and isinstance(v, dict) and k not in ("modes", "keybinds", "saved"):
             _merge(dst[k], v)
         else:
             dst[k] = v
@@ -134,13 +168,16 @@ class Config:
 
     def _sanitize(self):
         d = self.data
-        if not isinstance(d.get("modes"), dict):
+        if not isinstance(d.get("modes"), dict) or not d["modes"]:
             d["modes"] = copy.deepcopy(self.defaults["modes"])
         for mid, m in self.defaults["modes"].items():
             d["modes"].setdefault(mid, copy.deepcopy(m))
         for mid, m in d["modes"].items():
             for key, value in self.defaults["modes"]["balanced"].items():
                 m.setdefault(key, copy.deepcopy(value))
+            for fan in FANS:
+                if not isinstance(m["curves"].get(fan), list) or len(m["curves"][fan]) != 8:
+                    m["curves"][fan] = copy.deepcopy(BALANCED_CURVES[fan])
         d["mode_order"] = [m for m in d.get("mode_order", []) if m in d["modes"]]
         for mid in d["modes"]:
             if mid not in d["mode_order"]:
@@ -153,18 +190,28 @@ class Config:
             d["screen_mode"] = "max"
         if d.get("gpu_pref") not in ("", "eco", "standard", "ultimate", "optimized"):
             d["gpu_pref"] = ""
-        kbd = d.get("kbd") if isinstance(d.get("kbd"), dict) else {}
+        kbd = d.get("kbd") if isinstance(d.get("kbd"), dict) else copy.deepcopy(self.defaults["kbd"])
         d["kbd"] = kbd
         if kbd.get("mode") not in KBD_MODES:
             kbd["mode"] = "Statisch"
-        if kbd.get("brightness") not in KBD_BRIGHTNESS:
+        if kbd.get("brightness") == "medium":           # ältere Windows-Version
+            kbd["brightness"] = "med"
+        if kbd.get("brightness") not in KBD_LEVELS:
             kbd["brightness"] = "high"
-        if not isinstance(kbd.get("color"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", kbd["color"]):
+        if not isinstance(kbd.get("color"), str) or not re.fullmatch(r"#?[0-9a-fA-F]{6}", kbd["color"]):
             kbd["color"] = "#ffffff"
+        if not kbd["color"].startswith("#"):
+            kbd["color"] = "#" + kbd["color"]
+        if not isinstance(kbd.get("power"), dict):
+            kbd["power"] = copy.deepcopy(self.defaults["kbd"]["power"])
         try:
             d["charge_limit"] = max(40, min(100, int(d.get("charge_limit", 80))))
         except (TypeError, ValueError):
             d["charge_limit"] = 80
+        try:
+            d["dim"] = max(10, min(100, int(d.get("dim", 100))))
+        except (TypeError, ValueError):
+            d["dim"] = 100
 
     def save(self):
         try:
@@ -187,11 +234,27 @@ class Config:
     def mode(self):
         return self.data["modes"][self.data["current_mode"]]
 
+    def mode_by_id(self, mid):
+        return self.data["modes"][mid]
+
+    def add_custom_mode(self, base_mid):
+        base = self.data["modes"][base_mid]
+        n = 1
+        while f"custom{n}" in self.data["modes"]:
+            n += 1
+        mid = f"custom{n}"
+        m = copy.deepcopy(base)
+        m["name"] = f"Benutzerdefiniert {n}"
+        self.data["modes"][mid] = m
+        self.data["mode_order"].append(mid)
+        self.save()
+        return mid
+
     def reset_curves(self, mid):
         default = self.defaults["modes"].get(mid)
         if default:
             self.data["modes"][mid]["curves"] = copy.deepcopy(default["curves"])
-            self.save()
+        self.save()
 
 
 def stored_language():
@@ -201,11 +264,3 @@ def stored_language():
     except (OSError, ValueError, AttributeError):
         return "auto"
     return value if value in LANGUAGE_CHOICES else "auto"
-
-
-def rpm_to_percent(fan, rpm):
-    return max(0, min(100, round(min(rpm, FAN_MAX_RPM[fan]) / FAN_MAX_RPM[fan] * 100)))
-
-
-def percent_to_rpm(fan, percent):
-    return round(percent / 100 * FAN_MAX_RPM[fan] / 50) * 50

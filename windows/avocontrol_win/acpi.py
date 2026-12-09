@@ -37,6 +37,8 @@ PPT_TEMP9E = 0x0012009E     # CPU temperature limit
 PPT_CROSS9F = 0x0012009F    # CPU power while the GPU is loaded
 PPT_GPUC0 = 0x001200C0      # NVIDIA Dynamic Boost
 TUF_KB_BRIGHTNESS = 0x00050021
+FN_LOCK = 0x00100023
+BOOT_SOUND = 0x00130022
 
 # Firmware performance modes
 MODE_BALANCED, MODE_TURBO, MODE_SILENT = 0, 1, 2
@@ -166,6 +168,15 @@ class AcpiBase:
     def set_kbd_brightness(self, level):
         return self.set(TUF_KB_BRIGHTNESS, 0x80 | (level & 0x7F))
 
+    def set_fn_lock(self, on):
+        return self.set(FN_LOCK, 1 if on else 0)
+
+    def boot_sound(self):
+        return self.get(BOOT_SOUND) if self.supported(BOOT_SOUND) else None
+
+    def set_boot_sound(self, on):
+        return self.set(BOOT_SOUND, 1 if on else 0)
+
 
 def build_curve(points, fan_max_rpm):
     """[[temp, rpm] x8] -> 16 firmware bytes (temps, then percents), cleaned up.
@@ -240,7 +251,7 @@ class FakeAcpi(AcpiBase):
         self.values = {
             PERFORMANCE_MODE: MODE_BALANCED, GPU_ECO_ROG: 0, GPU_MUX_ROG: 1, BATTERY_LIMIT: 80,
             CPU_FAN: 26, GPU_FAN: 24, MID_FAN: 31, TEMP_CPU: 52, TEMP_GPU: 47,
-            SCREEN_OVERDRIVE_SUPPORT: 0, TUF_KB_BRIGHTNESS: 0x83,
+            SCREEN_OVERDRIVE_SUPPORT: 0, TUF_KB_BRIGHTNESS: 0x83, FN_LOCK: 0, BOOT_SOUND: 0,
             PPT_APUA0: 65, PPT_APUA3: 55, PPT_CROSS9F: 45, PPT_GPUC0: 15, PPT_TEMP9E: 95,
         }
         self.values.update(values or {})
