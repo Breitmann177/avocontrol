@@ -1,27 +1,61 @@
-# Avocontrol
+<p align="center"><img src="data/io.github.breitmann177.Avocontrol.svg" width="120" alt="Avocontrol logo"></p>
 
-<p align="center"><img src="data/io.github.breitmann177.Avocontrol.svg" width="112" alt="Avocontrol"></p>
+<h1 align="center">Avocontrol</h1>
+
+<p align="center"><b>Fans, performance, GPU, screen and keyboard lighting of your ASUS laptop – in one small app.</b><br>
+The look and features of <a href="https://github.com/seerge/g-helper">G-Helper</a>, for <b>Linux</b> and <b>Windows</b>.</p>
 
 <p align="center">
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Windows.zip"><img src="https://img.shields.io/badge/Download_for-Windows-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download Avocontrol for Windows"></a>
+  &nbsp;
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Download_for-Linux-3f7d2c?style=for-the-badge&logo=linux&logoColor=white" alt="Download Avocontrol for Linux"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Breitmann177/avocontrol/releases/latest"><img src="https://img.shields.io/github/v/release/Breitmann177/avocontrol?label=version" alt="Latest release"></a>
+  <a href="https://github.com/Breitmann177/avocontrol/releases"><img src="https://img.shields.io/github/downloads/Breitmann177/avocontrol/total" alt="Downloads"></a>
   <a href="https://github.com/Breitmann177/avocontrol/actions/workflows/tests.yml"><img src="https://github.com/Breitmann177/avocontrol/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
-  <a href="https://github.com/Breitmann177/avocontrol/releases/latest"><img src="https://img.shields.io/github/v/release/Breitmann177/avocontrol" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Breitmann177/avocontrol" alt="License: GPL-3.0"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz"><img src="https://img.shields.io/badge/Linux-Avocontrol-3f7d2c?style=for-the-badge&logo=linux&logoColor=white" alt="Download Avocontrol for Linux"></a>
+  <img src="docs/screenshots/main.png" height="440" alt="Avocontrol main window">
   &nbsp;
-  <a href="https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Windows.zip"><img src="https://img.shields.io/badge/Windows-Avocontrol-2b7de9?style=for-the-badge&logo=windows&logoColor=white" alt="Download Avocontrol for Windows"></a>
+  <img src="docs/screenshots/fans.png" height="440" alt="Fans and power: fan curves and power limits">
 </p>
 
-| Your system | Download | Runs on |
+<table align="center">
+  <tr>
+    <td align="center">⚡ <b>Performance</b><br>Silent · Balanced · Turbo<br>power limits &amp; fan curves</td>
+    <td align="center">🎮 <b>GPU modes</b><br>Eco · Standard<br>Ultimate · Optimized</td>
+    <td align="center">🖥️ <b>Screen</b><br>60/240 Hz, dimming,<br>colour modes, OLED care</td>
+    <td align="center">⌨️ <b>Lighting</b><br>Aura keyboard,<br>Slash, FN-Lock</td>
+    <td align="center">🔋 <b>Battery</b><br>charge limit,<br>auto mode on AC/battery</td>
+  </tr>
+</table>
+
+## Get started
+
+| Your system | Download | How |
 | --- | --- | --- |
-| **Linux** (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE) | [Avocontrol.tar.gz](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz) – Linux edition | Linux only |
-| **Windows** 10/11 | [Avocontrol-Windows.zip](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Windows.zip) – Windows edition | Windows only |
+| **Windows** 10/11 | [**Avocontrol-Windows.zip**](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol-Windows.zip) | Extract it and start **Avocontrol.exe** – see [Windows edition](#windows-edition). |
+| **Linux** – Fedora, Ubuntu, Mint, Debian, Arch, openSUSE | [**Avocontrol.tar.gz**](https://github.com/Breitmann177/avocontrol/releases/latest/download/Avocontrol.tar.gz) | Extract, run `./install.sh` – see [Installation](#installation). |
 
-The two downloads are separate: the Linux archive contains no Windows files and the Windows ZIP contains only the Windows program. See [Windows edition](#windows-edition) below.
+No account and no telemetry. Settings stay when you update.
 
-An unofficial Linux reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops on Linux (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE; GNOME, KDE or Cinnamon), written in Python 3 with PyGObject, GTK4 and Libadwaita. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports.
+<details>
+<summary><b>More screenshots</b></summary>
+<p align="center">
+  <img src="docs/screenshots/extra.png" height="480" alt="Extra settings: key bindings, lighting, OLED care">
+  &nbsp;
+  <img src="docs/screenshots/updates.png" width="560" alt="Updates: Avocontrol, ASUS BIOS and drivers">
+
+</p>
+</details>
+
+## About
+
+An unofficial reimplementation of [G-Helper](https://github.com/seerge/g-helper) 0.291.0 for ASUS laptops. The Linux edition (Fedora, Ubuntu, Linux Mint, Debian, Arch, openSUSE; GNOME, KDE or Cinnamon) is written in Python 3 with PyGObject, GTK4 and Libadwaita; the [Windows edition](#windows-edition) has the same interface. It was developed on an ASUS ROG Zephyrus G16 GU606AP; at runtime it detects the hardware of the laptop it runs on and only shows the controls that model supports. The Linux and Windows downloads are separate.
 
 > **Note:** This project is not affiliated with ASUS or seerge/G-Helper. It writes power, fan and battery settings directly to the hardware. Use it at your own risk; see the warranty disclaimer of the GPL-3.0.
 
