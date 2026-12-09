@@ -38,12 +38,12 @@ def _registered(name):
 
 def install_dir():
     """Ordner der vorhandenen Installation, sonst der Standardordner."""
-    loc = _registered("InstallLocation")
+    loc = _registered("InstallLocation") if os.name == "nt" else None
     return Path(loc) if loc else default_dir()
 
 
 def installed_version():
-    return _registered("DisplayVersion")
+    return _registered("DisplayVersion") if os.name == "nt" else None
 
 
 def target_folder(chosen):
@@ -154,7 +154,6 @@ def check_target(folder):
 
 def install(payload, folder=None, progress=None):
     """payload: Avocontrol-Windows.zip (Ordner „Avocontrol/…“) oder der entpackte Ordner. → Pfad zu Avocontrol.exe."""
-    import winreg
     progress = progress or (lambda _p, _t="": None)
     folder = Path(folder) if folder else install_dir()
     old = install_dir() if installed_version() else None
@@ -162,6 +161,7 @@ def install(payload, folder=None, progress=None):
         raise InstallError("source is the install folder")
     if check_target(folder):
         raise InstallError("folder_not_empty")
+    import winreg
     progress(5, "stop")
     stop_running()
     progress(10, "remove")
