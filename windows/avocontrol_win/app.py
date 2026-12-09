@@ -80,6 +80,9 @@ def main(argv=None):
     i18n.set_language(stored_language())
     if args.selftest:
         return selftest(args)
+    if args.screenshot:
+        import faulthandler
+        faulthandler.dump_traceback_later(60, exit=True)   # never hang in CI; show where it stopped
 
     from PySide6.QtCore import QObject, QTimer, Signal
     from PySide6.QtNetwork import QLocalServer, QLocalSocket

@@ -32,6 +32,7 @@ jobs:
           python -m avocontrol_win --selftest --report selftest-source.json
           Get-Content selftest-source.json
       - name: Window smoke test (offscreen)
+        timeout-minutes: 3
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m avocontrol_win --demo --screenshot ${{ runner.temp }}\shot.png
