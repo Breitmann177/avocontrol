@@ -1,0 +1,27 @@
+Avocontrol Windows Edition
+==========================
+
+DEUTSCH
+1. Den Ordner "Avocontrol" aus der ZIP-Datei an einen festen Ort entpacken,
+   z. B. nach C:\Programme\Avocontrol oder in deinen Benutzerordner.
+2. Avocontrol.exe starten. Windows SmartScreen kann beim ersten Start warnen,
+   weil die Datei nicht signiert ist: "Weitere Informationen" -> "Trotzdem ausführen".
+3. Avocontrol startet danach automatisch mit Windows (abschaltbar mit
+   "Beim Start ausführen") und läuft im Infobereich der Taskleiste.
+
+Voraussetzung: der Treiber "ASUS System Control Interface" (kommt mit MyASUS
+oder über Windows Update). Armoury Crate sollte nicht gleichzeitig laufen.
+Einstellungen und Protokoll: %APPDATA%\Avocontrol
+
+ENGLISH
+1. Extract the "Avocontrol" folder from the ZIP file to a permanent place.
+2. Start Avocontrol.exe. SmartScreen may warn on the first start because the file
+   is not signed: "More info" -> "Run anyway".
+3. Avocontrol then starts with Windows (turn off "Run on startup") and runs in the
+   notification area.
+
+Requires the "ASUS System Control Interface" driver (MyASUS or Windows Update).
+Do not run Armoury Crate at the same time. Settings and log: %APPDATA%\Avocontrol
+
+Unofficial software, not affiliated with ASUS or seerge/G-Helper. GPL-3.0, see LICENSE.
+https://github.com/Breitmann177/avocontrol

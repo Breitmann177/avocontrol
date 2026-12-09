@@ -1,0 +1,72 @@
+name: Windows edition
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Self-test on real Windows (no ASUS hardware on the runner)
+        run: |
+          python -m avocontrol_win --selftest --report selftest-source.json
+          Get-Content selftest-source.json
+      - name: Window smoke test (offscreen)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m avocontrol_win --demo --screenshot ${{ runner.temp }}\shot.png
+      - name: Build Avocontrol.exe
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          python tools/make_icon.py ../data/io.github.breitmann177.Avocontrol.svg build/avocontrol.ico
+          pyinstaller --noconfirm avocontrol.spec
+      - name: Test the built .exe
+        run: |
+          $p = Start-Process -FilePath dist\Avocontrol\Avocontrol.exe -ArgumentList '--selftest','--report',"$env:RUNNER_TEMP\selftest-exe.json" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Avocontrol.exe --selftest failed: $($p.ExitCode)" }
+          Get-Content "$env:RUNNER_TEMP\selftest-exe.json"
+      - name: Package Avocontrol-Windows.zip
+        run: |
+          Copy-Item ..\LICENSE dist\Avocontrol\LICENSE.txt
+          Copy-Item LIESMICH.txt dist\Avocontrol\LIESMICH.txt
+          Compress-Archive -Path dist\Avocontrol -DestinationPath Avocontrol-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Avocontrol-Windows
+          path: |
+            windows/Avocontrol-Windows.zip
+            ${{ runner.temp }}/shot.png
+            ${{ runner.temp }}/shot-fans.png
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for ($i = 0; $i -lt 30; $i++) {
+            gh release view $env:GITHUB_REF_NAME 2>$null
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 10
+          }
+          gh release upload $env:GITHUB_REF_NAME Avocontrol-Windows.zip --clobber

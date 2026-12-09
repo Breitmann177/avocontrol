@@ -26,3 +26,8 @@ jobs:
         run: |
           mkdir -p "$HOME"
           /usr/bin/python3 -m unittest discover -s tests -v
+      - name: Unit tests of the Windows edition (platform-independent parts)
+        working-directory: windows
+        env:
+          HOME: ${{ runner.temp }}/home
+        run: /usr/bin/python3 -m unittest discover -s tests -v
