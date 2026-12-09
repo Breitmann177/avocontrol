@@ -1,7 +1,7 @@
-"""Avocontrol-Setup.exe: kleines Installationsfenster im Avocontrol-Design.
+"""Avocontrol-Setup.exe: schlichtes, helles Installationsfenster wie bei normalen Windows-Programmen.
 
-Ein Klick auf „Installieren“ – danach startet Avocontrol von selbst.
-„/SILENT“ (Aktualisierung aus der App): ohne Fenster installieren und Avocontrol neu starten.
+Logo, Zielordner mit „Durchsuchen …“, „Installieren“ – danach startet Avocontrol von selbst (im Infobereich).
+„/SILENT“ (Aktualisierung aus der App): ohne Fenster in den bisherigen Ordner installieren und neu starten.
 """
 import os
 import sys
@@ -21,9 +21,18 @@ def payload_path():
 
 
 def silent(source=None):
-    exe = install.install(source or payload_path(), desktop=install.desktop_link().exists())
+    exe = install.install(source or payload_path(), folder=install.install_dir())
     install.launch(exe)
     return 0
+
+
+def error_text(e):
+    code = str(e)
+    if code == "folder_not_empty":
+        return _("Der Ordner ist nicht leer. Bitte einen leeren Ordner wählen.")
+    if code == "no_access":
+        return _("Kein Schreibzugriff auf diesen Ordner. Bitte einen anderen Ordner wählen.")
+    return _("Installation fehlgeschlagen: {error}").format(error=e)
 
 
 def main(argv=None, source=None):
@@ -34,111 +43,148 @@ def main(argv=None, source=None):
     if any(a.upper() in ("/SILENT", "/VERYSILENT", "--SILENT") for a in argv):
         return silent(source)
 
-    from PySide6.QtCore import QObject, Qt, Signal
-    from PySide6.QtWidgets import QApplication, QProgressBar, QWidget
+    from PySide6.QtCore import QObject, Qt, QTimer, Signal
+    from PySide6.QtGui import QColor, QFont, QPalette
+    from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+                                   QProgressBar, QPushButton, QStyleFactory, QVBoxLayout, QWidget)
 
-    from . import winapi
-    from .widgets import STYLE, Check, SmallButton, app_icon, label, logo_pixmap, vbox, hbox
+    from .widgets import app_icon, logo_pixmap
 
     app = QApplication(sys.argv[:1])
-    app.setStyle("Fusion")
-    app.setStyleSheet(STYLE + """
-        QProgressBar { background: #2E2E2E; border: none; border-radius: 3px; height: 6px; }
-        QProgressBar::chunk { background: #3AAEEF; border-radius: 3px; }
-    """)
+    if "windowsvista" in [s.lower() for s in QStyleFactory.keys()]:
+        app.setStyle("windowsvista")             # natives, helles Windows-Aussehen
+    pal = app.palette()
+    for role in (QPalette.Window, QPalette.Base):
+        pal.setColor(role, QColor("#FFFFFF"))
+    pal.setColor(QPalette.WindowText, QColor("#1A1A1A"))
+    app.setPalette(pal)
+    f = QFont("Segoe UI")
+    f.setPointSize(9)
+    app.setFont(f)
     app.setWindowIcon(app_icon())
 
     class Bridge(QObject):
         progress = Signal(int)
         finished = Signal(object)
 
-    class Window(QWidget):
-        def showEvent(self, e):          # noqa: N802
-            super().showEvent(e)
-            winapi.dark_title_bar(int(self.winId()))
-
-    win = Window(None, Qt.Window | Qt.CustomizeWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
-                | Qt.MSWindowsFixedSizeDialogHint)
-    win.setObjectName("ghRoot")
+    win = QWidget(None, Qt.Window | Qt.CustomizeWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+                  | Qt.MSWindowsFixedSizeDialogHint)
     win.setWindowTitle(_("Avocontrol installieren"))
-    root = vbox(win, 0, (24, 22, 24, 20))
+    win.setAutoFillBackground(True)
+    root = QVBoxLayout(win)
+    root.setContentsMargins(24, 20, 24, 16)
+    root.setSpacing(0)
 
-    top = hbox(None, 16)
-    logo = label("")
-    logo.setPixmap(logo_pixmap(64))
-    logo.setFixedSize(64, 64)
+    top = QHBoxLayout()
+    top.setSpacing(14)
+    logo = QLabel()
+    logo.setPixmap(logo_pixmap(56))
+    logo.setFixedSize(56, 56)
     top.addWidget(logo, 0, Qt.AlignTop)
-    head = vbox(None, 2)
-    name = label("Avocontrol")
-    name.setStyleSheet("font-size: 22px; font-weight: 700;")
+    head = QVBoxLayout()
+    head.setSpacing(2)
+    name = QLabel("Avocontrol")
+    nf = QFont("Segoe UI Semibold")
+    nf.setPointSize(15)
+    name.setFont(nf)
     head.addWidget(name)
-    head.addWidget(label(f"Version {VERSION}", "gh-dim-label"))
-    text = label(_("Leistung, Lüfter, Grafikkarte, Bildschirm und Beleuchtung deines ASUS-Laptops "
-                   "an einem Ort."), wrap=True)
-    text.setStyleSheet("padding-top: 6px;")
-    head.addWidget(text)
+    ver = QLabel(f"Version {VERSION}")
+    ver.setStyleSheet("color: #6B6B6B;")
+    head.addWidget(ver)
+    head.addStretch(1)
     top.addLayout(head, 1)
     root.addLayout(top)
     root.addSpacing(18)
 
-    desktop = Check(_("Desktop-Verknüpfung anlegen"), True, lambda _a: None)
-    root.addWidget(desktop)
+    root.addWidget(QLabel(_("Installieren in:")))
+    root.addSpacing(4)
+    row = QHBoxLayout()
+    row.setSpacing(6)
+    path = QLineEdit(str(install.install_dir()))
+    path.setMinimumHeight(26)
+    browse = QPushButton(_("Durchsuchen …"))
+    browse.setMinimumHeight(26)
+    row.addWidget(path, 1)
+    row.addWidget(browse)
+    root.addLayout(row)
     root.addSpacing(6)
-    where = label(_("Wird installiert in: {folder}").format(folder=install.install_dir()), "caption", wrap=True)
-    root.addWidget(where)
+    hint = QLabel(_("Avocontrol startet danach automatisch und ist unten rechts im Infobereich der "
+                    "Taskleiste zu finden."))
+    hint.setWordWrap(True)
+    hint.setStyleSheet("color: #6B6B6B;")
+    root.addWidget(hint)
     root.addSpacing(14)
 
     bar = QProgressBar()
     bar.setRange(0, 100)
     bar.setTextVisible(False)
-    bar.setFixedHeight(6)
+    bar.setFixedHeight(14)
     bar.hide()
     root.addWidget(bar)
-    status = label("", "gh-dim-label")
+    status = QLabel("")
+    status.setWordWrap(True)
     root.addWidget(status)
     root.addStretch(1)
 
-    buttons = hbox(None, 8)
+    line = QFrame()
+    line.setFrameShape(QFrame.HLine)
+    line.setStyleSheet("color: #E5E5E5;")
+    root.addWidget(line)
+    root.addSpacing(12)
+    buttons = QHBoxLayout()
     buttons.addStretch(1)
-    cancel = SmallButton(_("Abbrechen"))
-    cancel.setFixedWidth(110)
-    go = SmallButton(_("Aktualisieren") if install.installed_version() else _("Installieren"), main=True)
-    go.setFixedWidth(140)
+    go = QPushButton(_("Aktualisieren") if install.installed_version() else _("Installieren"))
+    cancel = QPushButton(_("Abbrechen"))
+    for b in (go, cancel):
+        b.setMinimumSize(96, 28)
+        buttons.addWidget(b)
     go.setDefault(True)
-    buttons.addWidget(cancel)
-    buttons.addWidget(go)
+    go.setAutoDefault(True)
     root.addLayout(buttons)
+
+    def pick():
+        start = path.text() if Path(path.text()).parent.exists() else str(install.default_dir().parent)
+        chosen = QFileDialog.getExistingDirectory(win, _("Zielordner wählen"), start)
+        if chosen:
+            path.setText(str(install.target_folder(chosen)))
+    browse.clicked.connect(pick)
 
     bridge = Bridge()
     bridge.progress.connect(bar.setValue)
 
+    def set_busy(busy):
+        for w in (go, cancel, browse, path):
+            w.setEnabled(not busy)
+
     def finished(result):
         if isinstance(result, Exception):
             bar.hide()
-            status.setText(_("Installation fehlgeschlagen: {error}").format(error=result))
-            status.setProperty("gh", "new")
-            status.style().unpolish(status)
-            status.style().polish(status)
-            go.setEnabled(True)
-            cancel.setEnabled(True)
+            status.setStyleSheet("color: #C42B1C;")
+            status.setText(error_text(result))
+            set_busy(False)
             return
+        status.setStyleSheet("")
         status.setText(_("Fertig – Avocontrol wird gestartet …"))
         install.launch(result)
-        from PySide6.QtCore import QTimer
         QTimer.singleShot(1200, app.quit)
     bridge.finished.connect(finished)
 
     def start():
-        go.setEnabled(False)
-        cancel.setEnabled(False)
-        desktop.setEnabled(False)
+        folder = install.target_folder(path.text().strip() or install.default_dir())
+        path.setText(str(folder))
+        problem = install.check_target(folder)
+        if problem:
+            finished(install.InstallError(problem))
+            return
+        set_busy(True)
+        bar.setValue(0)
         bar.show()
+        status.setStyleSheet("")
         status.setText(_("Wird installiert …"))
-        want_desktop = desktop.isChecked()
 
         def run():
             try:
-                res = install.install(source or payload_path(), desktop=want_desktop,
+                res = install.install(source or payload_path(), folder=folder,
                                       progress=lambda p, _t="": bridge.progress.emit(p))
             except Exception as e:      # noqa: BLE001 – im Fenster anzeigen
                 res = e
@@ -147,10 +193,9 @@ def main(argv=None, source=None):
 
     go.clicked.connect(start)
     cancel.clicked.connect(app.quit)
-    win.setFixedSize(480, 300)
+    win.setFixedSize(470, 290)
     win.show()
     shot = os.environ.get("AVOCONTROL_SETUP_SCREENSHOT")      # Debug/CI: Fenster als PNG speichern
     if shot:
-        from PySide6.QtCore import QTimer
         QTimer.singleShot(800, lambda: (win.grab().save(shot), app.quit()))
     return app.exec()

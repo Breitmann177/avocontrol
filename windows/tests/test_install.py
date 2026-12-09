@@ -35,8 +35,25 @@ class InstallTest(unittest.TestCase):
         self.assertTrue(cmd.endswith("-m avocontrol_win --hidden"))
         self.assertTrue(cmd.startswith('"'))
 
-    def test_install_dir_is_per_user(self):
-        self.assertIn(os.environ.get("LOCALAPPDATA", "AppData"), str(install.install_dir()))
+    def test_default_dir_is_per_user(self):
+        self.assertIn(os.environ.get("LOCALAPPDATA", "AppData"), str(install.default_dir()))
+
+    def test_target_folder_appends_avocontrol(self):
+        self.assertEqual(install.target_folder("D:/Apps"), Path("D:/Apps/Avocontrol"))
+        self.assertEqual(install.target_folder("D:/Apps/Avocontrol"), Path("D:/Apps/Avocontrol"))
+
+    def test_foreign_folder_is_never_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(install.check_target(root / "new"))
+            (root / "foreign.txt").write_text("keep me")
+            self.assertEqual(install.check_target(root), "folder_not_empty")
+            with self.assertRaises(install.InstallError):
+                install.install(root / "nothing.zip", folder=root)
+            self.assertTrue((root / "foreign.txt").exists())
+            (root / "app" / "avocontrol_win").mkdir(parents=True)
+            (root / "Avocontrol.exe").write_bytes(b"")
+            self.assertIsNone(install.check_target(root))      # eigene alte Installation darf ersetzt werden
 
 
 if __name__ == "__main__":

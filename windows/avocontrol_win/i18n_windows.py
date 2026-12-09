@@ -55,11 +55,20 @@ EN_WINDOWS = {
     "Avocontrol installieren": "Install Avocontrol",
     "Leistung, Lüfter, Grafikkarte, Bildschirm und Beleuchtung deines ASUS-Laptops an einem Ort.":
         "Performance, fans, graphics, screen and lighting of your ASUS laptop in one place.",
-    "Desktop-Verknüpfung anlegen": "Create a desktop shortcut",
     "Wird installiert in: {folder}": "Installs to: {folder}",
     "Installation fehlgeschlagen: {error}": "Installation failed: {error}",
     "Fertig – Avocontrol wird gestartet …": "Done – starting Avocontrol …",
     "Wird installiert …": "Installing …",
     "Avocontrol von diesem Computer entfernen? Deine Einstellungen bleiben erhalten.":
         "Remove Avocontrol from this computer? Your settings are kept.",
+    "Installieren in:": "Install to:",
+    "Durchsuchen …": "Browse …",
+    "Zielordner wählen": "Choose the destination folder",
+    "Avocontrol startet danach automatisch und ist unten rechts im Infobereich der Taskleiste zu finden.":
+        "Avocontrol starts automatically afterwards and lives in the notification area at the bottom right of "
+        "the taskbar.",
+    "Der Ordner ist nicht leer. Bitte einen leeren Ordner wählen.":
+        "The folder is not empty. Please choose an empty folder.",
+    "Kein Schreibzugriff auf diesen Ordner. Bitte einen anderen Ordner wählen.":
+        "No write access to this folder. Please choose another folder.",
 }

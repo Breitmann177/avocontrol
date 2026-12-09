@@ -81,7 +81,8 @@ def uninstall(ask=True):
     me = os.getpid()
     subprocess.run(["taskkill", "/F", "/FI", f"PID ne {me}", "/IM", "Avocontrol.exe"], capture_output=True,
                    creationflags=winapi.NO_WINDOW)
-    install.uninstall()
+    here = Path(sys.executable).parent
+    install.uninstall(here if install.is_avocontrol_folder(here) else None)
     return 0
 
 
@@ -161,6 +162,8 @@ class App:
         if hasattr(Qt, "HighDpiScaleFactorRoundingPolicy"):
             QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
         self.args = args
+        # Etwas kompakter als die GTK-Maße (Windows skaliert z. B. mit 150 %); Fonts und Maße gleichmäßig
+        os.environ.setdefault("QT_SCALE_FACTOR", "0.85")
         try:            # eigene Taskleisten-Gruppe und eigenes Symbol (Avocontrol.exe ist die Python-Laufzeit)
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Breitmann177.Avocontrol")
@@ -232,6 +235,7 @@ class App:
         self.fans_window = self.extra_window = self.updates_window = None
         self.refresh_window = None
         self.pending_release = None
+        ctl.refresh_display()            # Hz-Werte vor dem Aufbau der Bildschirm-Kacheln
         self._build_main()
         self._build_tray()
         ctl.connect(self._on_event)
@@ -293,7 +297,12 @@ class App:
                 super().showEvent(e)
                 winapi.dark_title_bar(int(self.winId()))
 
-        w = Win(None, Qt.Window | Qt.CustomizeWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
+        if getattr(self, "_owner", None) is None:
+            # Unsichtbares Besitzerfenster: Fenster mit Besitzer bekommen keinen Taskleisten-Knopf –
+            # Avocontrol lebt wie G-Helper nur im Infobereich (Tray).
+            self._owner = QWidget()
+            self._owner.winId()
+        w = Win(self._owner, Qt.Window | Qt.CustomizeWindowHint | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
                 | Qt.MSWindowsFixedSizeDialogHint)
         w.setObjectName("ghRoot")
         w.setWindowTitle(title)
@@ -337,7 +346,7 @@ class App:
         self.window.hide()
 
     def toggle_window(self, force_show=False):
-        if self.window.isVisible() and self.window.isActiveWindow() and not force_show:
+        if self.window.isVisible() and not force_show:          # wie Linux: sichtbar → verstecken
             self.window.hide()
         else:
             self.show_window()

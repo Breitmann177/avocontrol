@@ -1,7 +1,8 @@
 """Installieren und Entfernen ohne Administratorrechte (für Avocontrol-Setup.exe und „Avocontrol.exe --uninstall“).
 
-Ziel: %LOCALAPPDATA%\\Programs\\Avocontrol – Startmenü- und Desktop-Verknüpfung, Autostart, Eintrag unter
-„Installierte Apps“. Die Einstellungen in %APPDATA%\\Avocontrol bleiben beim Aktualisieren und Entfernen erhalten.
+Standardziel: %LOCALAPPDATA%\\Programs\\Avocontrol (im Setup änderbar). Startmenü-Eintrag, Autostart und Eintrag
+unter „Installierte Apps“ – keine Desktop-Verknüpfung, Avocontrol lebt im Infobereich der Taskleiste.
+Die Einstellungen in %APPDATA%\\Avocontrol bleiben beim Aktualisieren und Entfernen erhalten.
 """
 import os
 import shutil
@@ -15,10 +16,45 @@ from . import APP_NAME, REPO, VERSION
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Avocontrol"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NO_WINDOW = 0x08000000
+APP_ARGS = "-m avocontrol_win"          # Avocontrol.exe ist die signierte pythonw.exe (siehe tools/build_dist.py)
+
+
+class InstallError(OSError):
+    """Fehler mit einer Meldung für das Setup-Fenster."""
+
+
+def default_dir():
+    return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Programs" / APP_NAME
+
+
+def _registered(name):
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
+            return str(winreg.QueryValueEx(key, name)[0])
+    except OSError:
+        return None
 
 
 def install_dir():
-    return Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "Programs" / APP_NAME
+    """Ordner der vorhandenen Installation, sonst der Standardordner."""
+    loc = _registered("InstallLocation")
+    return Path(loc) if loc else default_dir()
+
+
+def installed_version():
+    return _registered("DisplayVersion")
+
+
+def target_folder(chosen):
+    """Gewählter Ordner → Installationsordner (wie üblich mit Unterordner „Avocontrol“)."""
+    p = Path(chosen).expanduser()
+    return p if p.name.lower() == APP_NAME.lower() else p / APP_NAME
+
+
+def is_avocontrol_folder(folder):
+    folder = Path(folder)
+    return (folder / "Avocontrol.exe").exists() and (folder / "app" / "avocontrol_win").is_dir()
 
 
 def exe_path(folder=None):
@@ -42,24 +78,12 @@ def desktop_link():
     return Path.home() / "Desktop" / "Avocontrol.lnk"
 
 
-def installed_version():
-    import winreg
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as key:
-            return str(winreg.QueryValueEx(key, "DisplayVersion")[0])
-    except OSError:
-        return None
-
-
 def stop_running():
     """Laufendes Avocontrol beenden, damit seine Dateien ersetzt werden können."""
     # nicht sich selbst beenden: beim Start aus dem ZIP heißt dieser Prozess ebenfalls Avocontrol.exe
     subprocess.run(["taskkill", "/F", "/IM", "Avocontrol.exe", "/FI", f"PID ne {os.getpid()}"],
                    capture_output=True, creationflags=NO_WINDOW)
     time.sleep(0.6)
-
-
-APP_ARGS = "-m avocontrol_win"          # Avocontrol.exe ist die signierte pythonw.exe (siehe tools/build_dist.py)
 
 
 def command(exe, *extra):
@@ -107,26 +131,49 @@ def _entries(source):
             yield rel, (lambda m=m: z.open(m)), len(members)
 
 
-def install(payload, desktop=True, progress=None):
-    """payload: Avocontrol-Windows.zip (Ordner „Avocontrol/…“) oder der entpackte Ordner. → Pfad zu Avocontrol.exe."""
-    import winreg
-    progress = progress or (lambda _p, _t="": None)
-    folder = install_dir()
-    if Path(payload).resolve() == folder.resolve():
-        raise OSError("source is the install folder")
-    progress(5, "stop")
-    stop_running()
-    progress(10, "remove")
-    for attempt in range(10):                    # alte Version vollständig ersetzen (Dateien evtl. noch gesperrt)
+def _remove_tree(folder):
+    for attempt in range(10):                    # Dateien sind nach dem Beenden evtl. kurz noch gesperrt
         try:
-            if folder.exists():
-                shutil.rmtree(folder)
-            break
+            shutil.rmtree(folder)
+            return
+        except FileNotFoundError:
+            return
         except OSError:
             time.sleep(0.5)
             if attempt == 9:
                 raise
-    folder.mkdir(parents=True, exist_ok=True)
+
+
+def check_target(folder):
+    """→ None oder eine Fehlermeldung (deutsch, für das Setup-Fenster übersetzt)."""
+    folder = Path(folder)
+    if folder.exists() and any(folder.iterdir()) and not is_avocontrol_folder(folder):
+        return "folder_not_empty"
+    return None
+
+
+def install(payload, folder=None, progress=None):
+    """payload: Avocontrol-Windows.zip (Ordner „Avocontrol/…“) oder der entpackte Ordner. → Pfad zu Avocontrol.exe."""
+    import winreg
+    progress = progress or (lambda _p, _t="": None)
+    folder = Path(folder) if folder else install_dir()
+    old = install_dir() if installed_version() else None
+    if Path(payload).resolve() == folder.resolve():
+        raise InstallError("source is the install folder")
+    if check_target(folder):
+        raise InstallError("folder_not_empty")
+    progress(5, "stop")
+    stop_running()
+    progress(10, "remove")
+    if is_avocontrol_folder(folder):             # alte Version vollständig ersetzen – nie einen fremden Ordner
+        _remove_tree(folder)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / ".avocontrol-write-test"
+        probe.write_bytes(b"")
+        probe.unlink()
+    except PermissionError:
+        raise InstallError("no_access") from None
     for i, (rel, opener, total) in enumerate(_entries(payload)):
         if not rel.parts or ".." in rel.parts or rel.is_absolute():
             continue
@@ -138,11 +185,13 @@ def install(payload, desktop=True, progress=None):
             progress(15 + int(75 * i / max(1, total)), "copy")
     exe = exe_path(folder)
     if not exe.exists():
-        raise OSError("Avocontrol.exe missing in the package")
+        raise InstallError("Avocontrol.exe missing in the package")
     progress(92, "links")
     _shortcut(start_menu_link(), exe, folder)
-    if desktop:
-        _shortcut(desktop_link(), exe, folder)
+    try:
+        desktop_link().unlink()                  # Desktop-Verknüpfung älterer Versionen entfernen
+    except OSError:
+        pass
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if _autostart_wanted():
             winreg.SetValueEx(key, "Avocontrol", 0, winreg.REG_SZ, command(exe, "--hidden"))
@@ -157,6 +206,12 @@ def install(payload, desktop=True, progress=None):
         winreg.SetValueEx(key, "EstimatedSize", 0, winreg.REG_DWORD, size_kb)
         winreg.SetValueEx(key, "NoModify", 0, winreg.REG_DWORD, 1)
         winreg.SetValueEx(key, "NoRepair", 0, winreg.REG_DWORD, 1)
+    # In einen anderen Ordner umgezogen: die alte Installation aufräumen
+    if old is not None and old.resolve() != folder.resolve() and is_avocontrol_folder(old):
+        try:
+            _remove_tree(old)
+        except OSError:
+            pass
     progress(100, "done")
     return exe
 
@@ -166,26 +221,25 @@ def launch(exe, hidden=False):
     subprocess.Popen(args, cwd=str(Path(exe).parent), close_fds=True, creationflags=0x00000008)   # DETACHED
 
 
-def uninstall():
+def uninstall(folder=None):
     """Verknüpfungen, Autostart und App-Eintrag entfernen; der Ordner wird nach dem Beenden gelöscht."""
     import winreg
+    folder = Path(folder) if folder else install_dir()
     for link in (start_menu_link(), desktop_link()):
         try:
             link.unlink()
         except OSError:
             pass
-    for sub, value in ((RUN_KEY, "Avocontrol"),):
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub, 0, winreg.KEY_SET_VALUE) as key:
-                winreg.DeleteValue(key, value)
-        except OSError:
-            pass
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, "Avocontrol")
+    except OSError:
+        pass
     try:
         winreg.DeleteKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY)
     except OSError:
         pass
-    folder = install_dir()
-    if folder.exists():
+    if is_avocontrol_folder(folder):             # nur den eigenen Programmordner löschen
         # Erst nach dem Ende dieses Prozesses löschen (die laufende .exe ist gesperrt)
         subprocess.Popen(f'cmd /c ping -n 3 127.0.0.1 >nul & rmdir /s /q "{folder}"', shell=False,
                          creationflags=NO_WINDOW | 0x00000008, close_fds=True, cwd=os.environ.get("TEMP", "C:\\"))
