@@ -97,9 +97,11 @@ class Controller:
                                       or "Autostart-Delay" in AUTOSTART.read_text(errors="replace")):
             self.set_autostart(True)
         if self.helper.installed or self.dry_run:
+            self._restore_user_mode()
             self.apply_mode()
+            self._adopt_kbd_brightness()
             self.apply_kbd()
-            GLib.timeout_add_seconds(8, hw.once(self.apply_kbd))
+            GLib.timeout_add_seconds(8, hw.once(self._apply_kbd_keep_current))
             if self.cfg["fn_lock"] and self.caps["fn_lock"]:
                 self.set_fn_lock(True, quiet=True)
         else:
@@ -142,9 +144,15 @@ class Controller:
             self.ask_restart_app()
         return True
 
-    def set_mode(self, mid, osd=True):
+    def set_mode(self, mid, osd=True, source="user"):
+        """source: user (Oberfläche, Tray, Avocontrol-Taste) | auto (Netzteil-Automatik) | extern (…).
+        Nur eine Wahl des Nutzers wird als Startmodus gemerkt."""
         if mid not in self.cfg["modes"]:
             return
+        if mid != self.cfg["current_mode"] or source == "user":
+            print(f"[mode] {source}: {self.cfg['current_mode']} → {mid}", flush=True)
+        if source == "user":
+            self.cfg["user_mode"] = mid
         self.cfg["current_mode"] = mid
         self.apply_mode()
         self.emit("mode", mid)
@@ -176,9 +184,23 @@ class Controller:
         order = [m for m in self.cfg["mode_order"] if m in modes] + list(modes)
         mid = next((m for m in order if modes[m]["base"] == prof), None)
         if mid:
-            self.set_mode(mid)
+            self.set_mode(mid, source=f"extern ({prof})")
         else:
             self.apply_mode()
+
+    def _restore_user_mode(self):
+        """Beim Start gilt der zuletzt in Avocontrol gewählte Modus (bzw. die Netzteil-Automatik).
+        Fremde Wechsel – Fn+F5 schaltet das Profil im Kernel weiter, tuned, Firmware – werden während
+        der Sitzung übernommen, aber nicht über einen Neustart hinweg: sonst startet ein einmaliger
+        Wechsel auf „performance“ danach jedes Mal im Turbo."""
+        modes = self.cfg["modes"]
+        auto = self.cfg["automation"]
+        target = auto["mode_on_ac"] if self.on_ac else auto["mode_on_battery"]
+        if target not in modes:
+            target = self.cfg["user_mode"]
+        if target in modes and target != self.cfg["current_mode"]:
+            print(f"[mode] start: {self.cfg['current_mode']} → {target} (last chosen)", flush=True)
+            self.cfg["current_mode"] = target
 
     def cycle_mode(self):
         order = self.cfg["mode_order"]
@@ -638,6 +660,21 @@ class Controller:
             self._kbd_seen = op["brightness"]
         self.helper.submit([op], lambda r: self._report(r, _("Tastatur")))
 
+    def _adopt_kbd_brightness(self):
+        """Eine schon eingeschaltete Beleuchtung (z. B. am Anmeldebildschirm per Fn-Taste) übernehmen, statt sie
+        beim Start mit dem gespeicherten Wert zu überschreiben. Ist sie aus, gilt wie bisher der gespeicherte Wert."""
+        lvl = hw.read_int(self.KBD_LED)
+        name = self.LEVEL_NAME.get(lvl) if lvl else None
+        k = self.cfg["kbd"]
+        if name and k.get("brightness") != name:
+            print(f"[kbd] start: keeping current brightness {name} instead of {k.get('brightness')}", flush=True)
+            k["brightness"] = name
+            self.cfg["kbd"] = k
+
+    def _apply_kbd_keep_current(self):
+        self._adopt_kbd_brightness()
+        self.apply_kbd()
+
     def set_kbd(self, mode=None, color=None, brightness=None):
         k = self.cfg["kbd"]
         if mode:
@@ -837,7 +874,7 @@ class Controller:
         auto = self.cfg["automation"]
         target = auto["mode_on_ac"] if on_ac else auto["mode_on_battery"]
         if target and target in self.cfg["modes"] and target != self.cfg["current_mode"]:
-            self.set_mode(target)
+            self.set_mode(target, source="auto")
         else:
             self.apply_mode()  # Firmware setzt Grenzen beim Netzteilwechsel teils zurück
         if self.cfg["screen_mode"] == "auto":
