@@ -103,6 +103,7 @@ DEFAULTS = {
     "version": 1,
     "language": "auto",             # auto (system language) | de | en
     "current_mode": "quiet" if TUNED_BOARD else "balanced",
+    "user_mode": "",                # zuletzt in Avocontrol gewählt – gilt beim Start (fremde Wechsel nur pro Sitzung)
     "mode_order": ["quiet", "balanced", "turbo"],
     "modes": _default_modes(),
     "gpu_pref": "",                 # eco | standard | ultimate | optimized ("" = nur Hardware anzeigen)
@@ -183,6 +184,8 @@ class Config:
                 self.data["mode_order"].append(mid)
         if self.data["current_mode"] not in self.data["modes"]:
             self.data["current_mode"] = DEFAULTS["current_mode"]
+        if self.data.get("user_mode") not in self.data["modes"]:
+            self.data["user_mode"] = self.data["current_mode"]
         # alte Versionen speicherten feste Hz ("60"/"240") → min/max, passt für jedes Panel
         sm = str(self.data.get("screen_mode", "max"))
         if sm.isdigit():

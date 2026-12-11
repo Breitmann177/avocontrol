@@ -79,6 +79,7 @@ jobs:
           if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Avocontrol") { throw "uninstall entry left" }
           if (Test-Path "$dir\Avocontrol.exe") { throw "program folder left" }
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}      # keep the screenshots even when an earlier step failed
         with:
           name: Avocontrol-Windows
           path: |
