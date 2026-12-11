@@ -313,9 +313,29 @@ def main(argv=None):
         def shoot():
             open_fans()
             win.update_telemetry(ctl.telemetry())
-            QTimer.singleShot(400, lambda: (win.grab().save(args.screenshot),
-                                            fans.grab().save(args.screenshot.replace(".png", "-fans.png")),
-                                            quit_app()))
+            QTimer.singleShot(400, save_and_exit)
+
+        def save_and_exit():
+            # app.exit(), not quit_app(): Qt 6 lets quit() be refused by a window that ignores its
+            # close event, and MainWindow does (it hides to the tray), so quit() sometimes never returned.
+            from PySide6.QtGui import QImage
+            ok = True
+            try:
+                for widget, path in ((win, args.screenshot),
+                                     (fans, args.screenshot.replace(".png", "-fans.png"))):
+                    saved = widget.grab().save(path)
+                    image = QImage(path)
+                    if saved and not image.isNull():
+                        log.info("screenshot saved: %s (%dx%d)", path, image.width(), image.height())
+                    else:
+                        log.error("screenshot not saved or unreadable: %s", path)
+                        ok = False
+            except Exception:       # noqa: BLE001 – report and fail instead of hanging
+                log.exception("screenshot failed")
+                ok = False
+            tray.hide()
+            server.close()
+            app.exit(0 if ok else 1)
         show_window()
         QTimer.singleShot(800, shoot)
     elif not args.hidden:

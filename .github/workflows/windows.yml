@@ -54,6 +54,7 @@ jobs:
           Copy-Item LIESMICH.txt dist\Avocontrol\LIESMICH.txt
           Compress-Archive -Path dist\Avocontrol -DestinationPath Avocontrol-Windows.zip
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}      # keep the screenshots even when an earlier step failed
         with:
           name: Avocontrol-Windows
           path: |
