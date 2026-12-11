@@ -35,32 +35,72 @@ jobs:
         timeout-minutes: 3
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m avocontrol_win --demo --screenshot ${{ runner.temp }}\shot.png
-      - name: Build Avocontrol.exe
+        run: python -m avocontrol_win --demo --fans --extra --screenshot ${{ runner.temp }}\shot.png
+      - name: Build dist/Avocontrol and Avocontrol-Windows.zip (signed Python runtime as Avocontrol.exe)
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           New-Item -ItemType Directory -Force build | Out-Null
           python tools/make_icon.py ../data/io.github.breitmann177.Avocontrol.svg build/avocontrol.ico
-          pyinstaller --noconfirm avocontrol.spec
-      - name: Test the built .exe
+          python tools/build_dist.py
+          $sig = Get-AuthenticodeSignature dist\Avocontrol\Avocontrol.exe
+          if ($sig.Status -ne 'Valid') { throw "Avocontrol.exe is not validly signed: $($sig.Status)" }
+      - name: Test the built Avocontrol.exe
         run: |
-          $p = Start-Process -FilePath dist\Avocontrol\Avocontrol.exe -ArgumentList '--selftest','--report',"$env:RUNNER_TEMP\selftest-exe.json" -Wait -PassThru
+          $p = Start-Process -FilePath dist\Avocontrol\Avocontrol.exe -ArgumentList '-m','avocontrol_win','--selftest','--report',"$env:RUNNER_TEMP\selftest-exe.json" -WorkingDirectory dist\Avocontrol -PassThru
+          $p.WaitForExit()
           if ($p.ExitCode -ne 0) { throw "Avocontrol.exe --selftest failed: $($p.ExitCode)" }
           Get-Content "$env:RUNNER_TEMP\selftest-exe.json"
-      - name: Package Avocontrol-Windows.zip
+      - name: Build Avocontrol-Setup.exe
         run: |
-          Copy-Item ..\LICENSE dist\Avocontrol\LICENSE.txt
-          Copy-Item LIESMICH.txt dist\Avocontrol\LIESMICH.txt
-          Compress-Archive -Path dist\Avocontrol -DestinationPath Avocontrol-Windows.zip
+          pyinstaller --noconfirm setup.spec
+          Move-Item dist\Avocontrol-Setup.exe Avocontrol-Setup.exe -Force
+      - name: Test the setup window (offscreen)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          AVOCONTROL_SETUP_SCREENSHOT: ${{ runner.temp }}\shot-setup.png
+        run: |
+          $p = Start-Process -FilePath .\Avocontrol-Setup.exe -PassThru
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "setup window did not close" }
+          if (-not (Test-Path "$env:AVOCONTROL_SETUP_SCREENSHOT")) { throw "no setup screenshot" }
+      - name: Test install and uninstall (silent)
+        timeout-minutes: 8
+        run: |
+          $log = "$env:TEMP\Avocontrol-Setup.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          function Show-Diag($what) {
+            Write-Host "---- ${what}: setup log"; Get-Content $log -ErrorAction SilentlyContinue
+            Write-Host "---- processes"; Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Avocontrol*' } |
+              Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize -Wrap | Out-String -Width 300
+            Write-Host "---- modules from a _MEI folder"
+            Get-Process Avocontrol -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } |
+              Where-Object { $_.FileName -like '*\_MEI*' } | Select-Object -ExpandProperty FileName
+          }
+          $p = Start-Process -FilePath .\Avocontrol-Setup.exe -ArgumentList '/SILENT' -PassThru
+          if (-not $p.WaitForExit(180000)) { Show-Diag "setup did not exit within 180 s"; throw "setup hangs" }
+          Show-Diag "setup exited with $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "setup failed: $($p.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Programs\Avocontrol"
+          if (-not (Test-Path "$dir\Avocontrol.exe")) { throw "Avocontrol.exe was not installed" }
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Avocontrol | Format-List DisplayName, DisplayVersion, UninstallString
+          Start-Sleep -Seconds 5
+          Get-Process Avocontrol -ErrorAction SilentlyContinue | Stop-Process -Force
+          $u = Start-Process -FilePath "$dir\Avocontrol.exe" -ArgumentList '-m','avocontrol_win','--uninstall','--yes' -WorkingDirectory $dir -PassThru
+          if (-not $u.WaitForExit(120000)) { Show-Diag "uninstall did not exit within 120 s"; throw "uninstall hangs" }
+          Start-Sleep -Seconds 5
+          if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Avocontrol") { throw "uninstall entry left" }
+          if (Test-Path "$dir\Avocontrol.exe") { throw "program folder left" }
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}      # keep the screenshots even when an earlier step failed
         with:
           name: Avocontrol-Windows
           path: |
+            windows/Avocontrol-Setup.exe
             windows/Avocontrol-Windows.zip
             ${{ runner.temp }}/shot.png
             ${{ runner.temp }}/shot-fans.png
+            ${{ runner.temp }}/shot-extra.png
+            ${{ runner.temp }}/shot-setup.png
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -71,4 +111,4 @@ jobs:
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 10
           }
-          gh release upload $env:GITHUB_REF_NAME Avocontrol-Windows.zip --clobber
+          gh release upload $env:GITHUB_REF_NAME Avocontrol-Setup.exe Avocontrol-Windows.zip --clobber

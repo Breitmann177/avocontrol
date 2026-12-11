@@ -26,3 +26,7 @@ build/
 .pytest_cache/
 *.swp
 *.tmp
+
+# Windows build output
+windows/Avocontrol-Windows.zip
+windows/Avocontrol-Setup.exe

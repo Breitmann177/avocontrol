@@ -39,7 +39,9 @@ class ConfigTest(unittest.TestCase):
         self.assertIn(cfg["current_mode"], cfg["modes"])
         self.assertEqual(cfg["language"], "auto")
         self.assertEqual(cfg["screen_mode"], "max")
-        self.assertEqual(cfg["kbd"], {"color": "#ffffff", "mode": "Statisch", "brightness": "high"})
+        self.assertEqual({k: cfg["kbd"][k] for k in ("color", "mode", "brightness")},
+                         {"color": "#ffffff", "mode": "Statisch", "brightness": "high"})
+        self.assertIn("awake", cfg["kbd"]["power"])
         self.assertEqual(cfg["charge_limit"], 80)
         self.assertIn("curves", cfg["modes"]["balanced"])
 

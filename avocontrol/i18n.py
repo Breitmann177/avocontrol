@@ -403,6 +403,9 @@ EN = {
     "Jetzt herunterladen und installieren? Im Terminal wird einmal nach deinem Passwort gefragt.":
         "Download and install it now? A terminal will ask for your password once.",
     "Avocontrol {version} ist verfügbar": "Avocontrol {version} is available",
+    "BIOS {version} für {model} ist verfügbar": "BIOS {version} for {model} is available",
+    "Installiert ist {version}. Unter Updates steht der Download von ASUS.": "Installed: {version}. Updates has the download from ASUS.",
+    "Updates öffnen": "Open updates",
     "Ordner öffnen": "Open folder",
     "BIOS {version} wird geladen …": "Downloading BIOS {version} …",
     "BIOS {version} heruntergeladen": "BIOS {version} downloaded",

@@ -2,23 +2,29 @@ Avocontrol Windows Edition
 ==========================
 
 DEUTSCH
-1. Den Ordner "Avocontrol" aus der ZIP-Datei an einen festen Ort entpacken,
-   z. B. nach C:\Programme\Avocontrol oder in deinen Benutzerordner.
-2. Avocontrol.exe starten. Windows SmartScreen kann beim ersten Start warnen,
-   weil die Datei nicht signiert ist: "Weitere Informationen" -> "Trotzdem ausführen".
-3. Avocontrol startet danach automatisch mit Windows (abschaltbar mit
-   "Beim Start ausführen") und läuft im Infobereich der Taskleiste.
+Am einfachsten: Avocontrol-Setup.exe herunterladen, starten, "Installieren" klicken.
+Avocontrol startet danach von selbst.
+
+Aus dieser ZIP-Datei:
+1. ZIP entpacken ("Alle extrahieren").
+2. Im Ordner "Avocontrol" doppelt auf Avocontrol.exe klicken und "Installieren" wählen.
+Avocontrol startet danach automatisch mit Windows (abschaltbar mit "Beim Start
+ausführen") und läuft im Infobereich der Taskleiste. Entfernen: Einstellungen ->
+Apps -> Installierte Apps -> Avocontrol.
 
 Voraussetzung: der Treiber "ASUS System Control Interface" (kommt mit MyASUS
 oder über Windows Update). Armoury Crate sollte nicht gleichzeitig laufen.
 Einstellungen und Protokoll: %APPDATA%\Avocontrol
 
 ENGLISH
-1. Extract the "Avocontrol" folder from the ZIP file to a permanent place.
-2. Start Avocontrol.exe. SmartScreen may warn on the first start because the file
-   is not signed: "More info" -> "Run anyway".
-3. Avocontrol then starts with Windows (turn off "Run on startup") and runs in the
-   notification area.
+Easiest: download Avocontrol-Setup.exe, start it and click "Install".
+Avocontrol starts by itself afterwards.
+
+From this ZIP file:
+1. Extract the ZIP ("Extract all").
+2. Double-click Avocontrol.exe in the "Avocontrol" folder and choose "Install".
+Avocontrol then starts with Windows (turn off "Run on startup") and runs in the
+notification area. Remove it under Settings -> Apps -> Installed apps.
 
 Requires the "ASUS System Control Interface" driver (MyASUS or Windows Update).
 Do not run Armoury Crate at the same time. Settings and log: %APPDATA%\Avocontrol

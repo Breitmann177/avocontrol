@@ -33,9 +33,10 @@ class UpdatesTest(unittest.TestCase):
         self.assertFalse(updates.is_newer("v1.8.1", "1.9.0"))
 
     def test_parse_release_picks_windows_asset(self):
-        rel = updates.parse_release({"tag_name": "v1.9.0", "html_url": "https://x/r", "assets": [
+        rel = updates._parse_release({"tag_name": "v1.9.0", "html_url": "https://x/r", "assets": [
             {"name": "Avocontrol.tar.gz", "browser_download_url": "https://x/linux"},
-            {"name": "Avocontrol-Windows.zip", "browser_download_url": "https://x/win"}]})
+            {"name": "Avocontrol-Windows.zip", "browser_download_url": "https://x/zip"},
+            {"name": "Avocontrol-Setup.exe", "browser_download_url": "https://x/win"}]})
         self.assertEqual(rel["asset"], "https://x/win")
 
 
