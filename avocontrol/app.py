@@ -131,6 +131,9 @@ class GHelperApp(Adw.Application):
             action = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
             action.connect("activate", handler)
             self.add_action(action)
+        open_updates = Gio.SimpleAction.new("updates-open", None)
+        open_updates.connect("activate", lambda *_: (self.toggle_window(force_show=True), self.main._updates()))
+        self.add_action(open_updates)
         self.pending_release = None
         if not dry_run:
             GLib.timeout_add_seconds(60, self._auto_update_check)
@@ -150,7 +153,27 @@ class GHelperApp(Adw.Application):
                 self.main.set_update_available(True)
                 self.offer_update(rel)
             hw.run_async(updates.latest_release, done)
+            hw.run_async(updates.asus_updates, self._bios_checked)
         return repeat
+
+    def _bios_checked(self, res):
+        """Neues ASUS-BIOS (Support-API wie G-Helper): Versionsanzeige rot und – einmal je Version – eine Meldung."""
+        bios = res.get("bios") if isinstance(res, dict) else None
+        if not bios or not bios.get("new"):
+            return
+        self.main.set_update_available(True)
+        u = self.cfg["updates"]
+        if u.get("bios_notified") == bios["latest"]:
+            return
+        u["bios_notified"] = bios["latest"]
+        self.cfg["updates"] = u
+        n = Gio.Notification.new(_("BIOS {version} für {model} ist verfügbar").format(
+            version=bios["latest"], model=res.get("model") or "ASUS"))
+        n.set_body(_("Installiert ist {version}. Unter Updates steht der Download von ASUS.").format(
+            version=res.get("installed") or "?"))
+        n.add_button(_("Updates öffnen"), "app.updates-open")
+        n.set_default_action("app.updates-open")
+        self.send_notification("avocontrol-bios", n)
 
     def offer_update(self, rel):
         version = rel["tag"].lstrip("v")

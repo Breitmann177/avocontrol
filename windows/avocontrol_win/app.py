@@ -607,6 +607,29 @@ class App:
             self.main.set_update_available(True)
             self.offer_update(rel)
         run_async(self.post, updates.latest_release, done)
+        run_async(self.post, updates.asus_updates, self._bios_checked)
+
+    def _bios_checked(self, res):
+        """Neues ASUS-BIOS (Support-API wie G-Helper): Versionsanzeige rot und – einmal je Version – eine Meldung."""
+        bios = res.get("bios") if isinstance(res, dict) else None
+        if not bios or not bios.get("new"):
+            return
+        self.main.set_update_available(True)
+        u = self.cfg["updates"]
+        if u.get("bios_notified") == bios["latest"]:
+            return
+        u["bios_notified"] = bios["latest"]
+        self.cfg["updates"] = u
+        self.tray.showMessage(
+            self._t("BIOS {version} für {model} ist verfügbar").format(version=bios["latest"],
+                                                                       model=res.get("model") or "ASUS"),
+            self._t("Installiert ist {version}. Unter Updates steht der Download von ASUS.").format(
+                version=res.get("installed") or "?"), self.tray.icon(), 8000)
+        try:
+            self.tray.messageClicked.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        self.tray.messageClicked.connect(self.open_updates)
 
     def offer_update(self, rel):
         version = rel["tag"].lstrip("v")

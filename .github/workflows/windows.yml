@@ -69,7 +69,7 @@ jobs:
           $log = "$env:TEMP\Avocontrol-Setup.log"
           Remove-Item $log -ErrorAction SilentlyContinue
           function Show-Diag($what) {
-            Write-Host "---- $what: setup log"; Get-Content $log -ErrorAction SilentlyContinue
+            Write-Host "---- ${what}: setup log"; Get-Content $log -ErrorAction SilentlyContinue
             Write-Host "---- processes"; Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Avocontrol*' } |
               Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize -Wrap | Out-String -Width 300
           }
