@@ -277,7 +277,8 @@ def set_autostart(enabled):
         return True
     import winreg
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+        # CreateKeyEx legt „…\Run“ an, falls es (z. B. bei einem neuen Benutzerkonto) noch fehlt
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             if enabled:
                 winreg.SetValueEx(key, RUN_NAME, 0, winreg.REG_SZ, launch_command())
             else:

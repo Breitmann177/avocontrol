@@ -192,7 +192,8 @@ def install(payload, folder=None, progress=None):
         desktop_link().unlink()                  # Desktop-Verknüpfung älterer Versionen entfernen
     except OSError:
         pass
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+    # CreateKeyEx: „…\Run“ fehlt auf frischen Benutzerkonten (CI-Runner) – OpenKey schlug dann fehl
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         if _autostart_wanted():
             winreg.SetValueEx(key, "Avocontrol", 0, winreg.REG_SZ, command(exe, "--hidden"))
     size_kb = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file()) // 1024

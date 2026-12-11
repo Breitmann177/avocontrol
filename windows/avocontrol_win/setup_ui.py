@@ -46,7 +46,8 @@ def silent(source=None):
         note("exit 0")
         return 0
     except Exception as e:      # noqa: BLE001 – Exitcode statt stillem Absturz
-        note(f"FAILED: {e!r}")
+        import traceback
+        note(f"FAILED: {e!r}\n" + "".join(traceback.format_exc().splitlines(True)[-6:]))
         return 1
 
 
