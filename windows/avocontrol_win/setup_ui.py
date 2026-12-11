@@ -42,8 +42,8 @@ def silent(source=None):
         exe = install.install(source or payload_path(), folder=install.install_dir(),
                               progress=lambda p, step="": note(f"{p:3d}% {step}"))
         note(f"installed: {exe}")
-        install.launch(exe)
-        note("launched, exit 0")
+        note(install.launch(exe))
+        note("exit 0")
         return 0
     except Exception as e:      # noqa: BLE001 – Exitcode statt stillem Absturz
         note(f"FAILED: {e!r}")

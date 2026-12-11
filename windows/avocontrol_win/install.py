@@ -216,9 +216,39 @@ def install(payload, folder=None, progress=None):
     return exe
 
 
+DETACHED_PROCESS = 0x00000008
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+
+
+def in_job():
+    """Läuft dieser Prozess in einem Windows-Job-Objekt? → True/False, None wenn unbekannt."""
+    try:
+        import ctypes
+        result = ctypes.c_int()
+        ok = ctypes.windll.kernel32.IsProcessInJob(ctypes.windll.kernel32.GetCurrentProcess(), None,
+                                                   ctypes.byref(result))
+        return bool(result.value) if ok else None
+    except (AttributeError, OSError):
+        return None
+
+
 def launch(exe, hidden=False):
+    """Avocontrol unabhängig vom Setup starten. → kurze Beschreibung für das Setup-Log.
+
+    Avocontrol-Setup.exe ist ein PyInstaller-onefile-Programm: Sein äußerer Prozess wartet, bis alle
+    Prozesse seines Job-Objekts beendet sind. Ein normal gestartetes Avocontrol gehörte dazu – das Setup
+    blieb dann unsichtbar so lange offen wie Avocontrol (CI: Abbruch nach 6 h). Darum aus dem Job lösen;
+    erlaubt der Job das nicht, wie bisher starten."""
     args = [str(exe), "-m", "avocontrol_win"] + (["--hidden"] if hidden else [])
-    subprocess.Popen(args, cwd=str(Path(exe).parent), close_fds=True, creationflags=0x00000008)   # DETACHED
+    base = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    job = in_job()
+    try:
+        subprocess.Popen(args, cwd=str(Path(exe).parent), close_fds=True, creationflags=base | CREATE_BREAKAWAY_FROM_JOB)
+        return f"launched (in_job={job}, breakaway)"
+    except OSError as e:             # Job ohne JOB_OBJECT_LIMIT_BREAKAWAY_OK → Zugriff verweigert
+        subprocess.Popen(args, cwd=str(Path(exe).parent), close_fds=True, creationflags=base)
+        return f"launched (in_job={job}, breakaway refused: {e.winerror if hasattr(e, 'winerror') else e})"
 
 
 def uninstall(folder=None):
