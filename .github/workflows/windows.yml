@@ -64,9 +64,18 @@ jobs:
           if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "setup window did not close" }
           if (-not (Test-Path "$env:AVOCONTROL_SETUP_SCREENSHOT")) { throw "no setup screenshot" }
       - name: Test install and uninstall (silent)
+        timeout-minutes: 8
         run: |
+          $log = "$env:TEMP\Avocontrol-Setup.log"
+          Remove-Item $log -ErrorAction SilentlyContinue
+          function Show-Diag($what) {
+            Write-Host "---- $what: setup log"; Get-Content $log -ErrorAction SilentlyContinue
+            Write-Host "---- processes"; Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Avocontrol*' } |
+              Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize -Wrap | Out-String -Width 300
+          }
           $p = Start-Process -FilePath .\Avocontrol-Setup.exe -ArgumentList '/SILENT' -PassThru
-          $p.WaitForExit()
+          if (-not $p.WaitForExit(180000)) { Show-Diag "setup did not exit within 180 s"; throw "setup hangs" }
+          Show-Diag "setup exited with $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { throw "setup failed: $($p.ExitCode)" }
           $dir = "$env:LOCALAPPDATA\Programs\Avocontrol"
           if (-not (Test-Path "$dir\Avocontrol.exe")) { throw "Avocontrol.exe was not installed" }
@@ -74,7 +83,7 @@ jobs:
           Start-Sleep -Seconds 5
           Get-Process Avocontrol -ErrorAction SilentlyContinue | Stop-Process -Force
           $u = Start-Process -FilePath "$dir\Avocontrol.exe" -ArgumentList '-m','avocontrol_win','--uninstall','--yes' -WorkingDirectory $dir -PassThru
-          $u.WaitForExit()
+          if (-not $u.WaitForExit(120000)) { Show-Diag "uninstall did not exit within 120 s"; throw "uninstall hangs" }
           Start-Sleep -Seconds 5
           if (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Avocontrol") { throw "uninstall entry left" }
           if (Test-Path "$dir\Avocontrol.exe") { throw "program folder left" }

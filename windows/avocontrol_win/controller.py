@@ -33,6 +33,7 @@ LIMIT_DEVICES = {
     "nv_dynamic_boost": (A.PPT_GPUC0,),
 }
 GPU_SWITCH_TIMEOUT = 25           # s, bis Windows die dGPU entfernt bzw. wieder eingebunden hat
+HIDDEN_POLL_S = 30                # s zwischen zwei Akku-Abfragen, solange kein Fenster offen ist
 
 
 def gpu_label(mode):
@@ -77,6 +78,7 @@ class Controller:
         self.ask_logout = lambda msg: None
         self.ask_eco_busy = lambda names, retry, schedule: None
         self.ask_restart_app = lambda: None
+        self.visible = lambda: True       # die App meldet, ob gerade ein Fenster offen ist (Sensorabfrage)
         self.ask_gamma_unlock = lambda: None
         self._queue = queue.Queue()
         self._tele_busy = False
@@ -396,8 +398,15 @@ class Controller:
                     self._do_switch(target)
             self.submit(winapi.gpu_apps, checked)
             return
-        if target == "eco" and from_auto and winapi.gpu_apps():
-            log.info("auto eco skipped: GPU in use")
+        if target == "eco" and from_auto:
+            # nvidia-smi dauert bis zu Sekunden → im Arbeits-Thread fragen, nicht im Qt-Thread
+            def auto_checked(apps):
+                if apps and not isinstance(apps, Exception):
+                    log.info("auto eco skipped: GPU in use")
+                    return
+                if not self.gpu_busy and self.gpu_hw != "eco":
+                    self._do_switch("eco")
+            self.submit(winapi.gpu_apps, auto_checked)
             return
         self._do_switch(target)
 
@@ -699,9 +708,16 @@ class Controller:
             self.apply_slash()
         self.refresh_gpu()
 
-    def _read_telemetry(self, want_gpu_temp):
+    def _read_telemetry(self, want_gpu_temp, light=False):
+        """light: nur Netzteil und Akkustand (eine billige Kernel-Abfrage) – für die Zeit im Infobereich.
+        Sensoren, WMI und nvidia-smi bleiben dann aus; nvidia-smi würde die schlafende RTX aufwecken."""
         a = self.acpi
         t = Telemetry(charge_limit=self.cfg["charge_limit"])
+        if light:
+            on_ac, pct = winapi.power_status()
+            t.on_ac = on_ac is not False
+            t.battery = pct
+            return t
         if a.connected:
             t.cpu_temp = a.temperature("cpu")
             for fan in FANS:
@@ -725,10 +741,16 @@ class Controller:
         self._ticks += 1
         if gap > 30:                      # der Takt stand: der Laptop hat geschlafen
             self.after_resume()
+        # Im Infobereich nur alle HIDDEN_POLL_S Sekunden kurz Akku/Netzteil lesen – wie G-Helper, das Sensoren
+        # nur bei offenem Fenster abfragt. Netzteil-Wechsel meldet Windows ohnehin sofort (WM_POWERBROADCAST).
+        light = not self.visible()
+        if light and self._ticks % HIDDEN_POLL_S:
+            return
         if self._tele_busy:
             return
         self._tele_busy = True
-        want_gpu = self.gpu_hw in ("standard", "ultimate") and now - self._gpu_temp_at >= 5 and not self.gpu_busy
+        want_gpu = not light and self.gpu_hw in ("standard", "ultimate") and now - self._gpu_temp_at >= 5 \
+            and not self.gpu_busy
         if want_gpu:
             self._gpu_temp_at = now
 
@@ -746,7 +768,7 @@ class Controller:
             if self._ticks % 5 == 0 and not self.gpu_busy:
                 self._check_gpu_external()
             self.emit("telemetry", t)
-        self.submit(lambda: self._read_telemetry(want_gpu), done)
+        self.submit(lambda: self._read_telemetry(want_gpu, light), done)
 
     def _check_gpu_external(self):
         """Andere Programme (G-Helper, Armoury Crate) können die GPU umschalten → Anzeige nachführen."""

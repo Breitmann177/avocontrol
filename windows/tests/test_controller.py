@@ -170,6 +170,38 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual(t.gpu_temp, 50)
         self.assertEqual(t.battery, 80)
 
+    def test_tray_only_reads_battery_every_30_seconds(self):
+        """Im Infobereich: keine Sensoren, kein WMI, kein nvidia-smi (weckt die RTX) – nur alle 30 s der Akku."""
+        calls = {"wmi": 0, "smi": 0, "power": 0, "acpi": 0}
+
+        def count(key, value):
+            def f(*_a):
+                calls[key] += 1
+                return value
+            return f
+        fan_rpm = self.acpi.fan_rpm
+
+        def counted_fan_rpm(fan):
+            calls["acpi"] += 1
+            return fan_rpm(fan)
+        self.ctl.visible = lambda: False
+        self.ctl._ticks = 0
+        with mock.patch.object(winapi, "battery_rate", count("wmi", (None, None))), \
+                mock.patch.object(winapi, "gpu_temperature", count("smi", 50)), \
+                mock.patch.object(winapi, "power_status", count("power", (True, 80))), \
+                mock.patch.object(self.acpi, "fan_rpm", counted_fan_rpm):
+            for _ in range(60):
+                self.ctl._last_tick = ctl_mod.time.monotonic()      # kein „Aufwachen nach Standby“
+                self.ctl.tick()
+                self.idle(1)
+            self.assertEqual(calls, {"wmi": 0, "smi": 0, "power": 2, "acpi": 0})
+            self.assertEqual(self.ctl.telemetry.battery, 80)
+            self.ctl.visible = lambda: True
+            self.ctl.tick()
+            self.idle()
+            self.assertEqual(calls["wmi"], 1)
+            self.assertGreater(calls["acpi"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

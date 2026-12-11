@@ -239,6 +239,7 @@ class App:
         self._build_main()
         self._build_tray()
         ctl.connect(self._on_event)
+        ctl.visible = self._any_window_visible
         ctl.startup(apply=not dry_run)
 
         self._tick = QTimer()
@@ -494,10 +495,14 @@ class App:
         subprocess.Popen(argv, close_fds=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.quit()
 
-    def quit(self):
+    def _any_window_visible(self):
+        return any(w is not None and w.isVisible() for w in (self.window, self.fans_window, self.extra_window,
+                                                              self.updates_window, self.refresh_window))
+
+    def quit(self, code=0):
         self.cfg.save()
         self.tray.hide()
-        self.qapp.exit(0)     # nicht quit(): Qt 6 schließt dabei erst alle Fenster, unsere verstecken sich nur
+        self.qapp.exit(code)  # nicht quit(): Qt 6 schließt dabei erst alle Fenster, unsere verstecken sich nur
 
     # ------------------------------------------------------------------ Tray
     def _build_tray(self):
@@ -695,14 +700,24 @@ class App:
 
     # ------------------------------------------------------------------ Debug
     def _screenshot(self, path):
+        """Fenster speichern, das Ergebnis zurücklesen und beenden – Exitcode 1, wenn ein Bild fehlt (CI)."""
+        from PySide6.QtGui import QImage
+        ok = True
         try:
-            self.window.grab().save(path)
-            print(f"Screenshot saved: {path} ({self.window.width()}x{self.window.height()})")
+            shots = [(self.window, path)]
             for w, suffix in ((self.fans_window, "-fans"), (self.extra_window, "-extra"),
                               (self.updates_window, "-updates")):
                 if w is not None and w.isVisible():
-                    p = path.replace(".png", suffix + ".png")
-                    w.grab().save(p)
-                    print(f"Screenshot saved: {p} ({w.width()}x{w.height()})")
+                    shots.append((w, path.replace(".png", suffix + ".png")))
+            for w, p in shots:
+                image = QImage(p) if w.grab().save(p) else QImage()
+                if image.isNull():
+                    print(f"Screenshot NOT saved or unreadable: {p}", flush=True)
+                    ok = False
+                else:
+                    print(f"Screenshot saved: {p} ({image.width()}x{image.height()})", flush=True)
+        except Exception:          # noqa: BLE001 – melden und mit Fehler enden statt hängen
+            log.exception("screenshot failed")
+            ok = False
         finally:
-            self.quit()
+            self.quit(0 if ok else 1)

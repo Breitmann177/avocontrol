@@ -20,10 +20,34 @@ def payload_path():
     raise FileNotFoundError("payload.zip")
 
 
+def silent_log_path():
+    return Path(os.environ.get("TEMP") or os.environ.get("TMP") or Path.home()) / "Avocontrol-Setup.log"
+
+
 def silent(source=None):
-    exe = install.install(source or payload_path(), folder=install.install_dir())
-    install.launch(exe)
-    return 0
+    """Ohne Fenster installieren (Aktualisierung aus der App). Jeder Schritt landet in
+    %TEMP%\\Avocontrol-Setup.log – ohne Konsole (console=False) ist das die einzige Spur, wenn etwas hängt."""
+    import time
+    path = silent_log_path()
+
+    def note(text):
+        try:
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%H:%M:%S')} [{os.getpid()}] {text}\n")
+        except OSError:
+            pass
+
+    note(f"silent setup {VERSION} start, source={source or 'payload'}")
+    try:
+        exe = install.install(source or payload_path(), folder=install.install_dir(),
+                              progress=lambda p, step="": note(f"{p:3d}% {step}"))
+        note(f"installed: {exe}")
+        install.launch(exe)
+        note("launched, exit 0")
+        return 0
+    except Exception as e:      # noqa: BLE001 – Exitcode statt stillem Absturz
+        note(f"FAILED: {e!r}")
+        return 1
 
 
 def error_text(e):
