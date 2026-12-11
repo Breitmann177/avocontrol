@@ -7,6 +7,7 @@ Die Einstellungen in %APPDATA%\\Avocontrol bleiben beim Aktualisieren und Entfer
 import os
 import shutil
 import subprocess
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -222,34 +223,49 @@ CREATE_NEW_PROCESS_GROUP = 0x00000200
 CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 
 
-def in_job():
-    """Läuft dieser Prozess in einem Windows-Job-Objekt? → True/False, None wenn unbekannt."""
-    try:
-        import ctypes
-        result = ctypes.c_int()
-        ok = ctypes.windll.kernel32.IsProcessInJob(ctypes.windll.kernel32.GetCurrentProcess(), None,
-                                                   ctypes.byref(result))
-        return bool(result.value) if ok else None
-    except (AttributeError, OSError):
-        return None
+def clean_environment(env=None):
+    """Umgebung ohne Spuren des laufenden PyInstaller-Programms (Avocontrol-Setup.exe).
+
+    PyInstaller entpackt das Setup nach %TEMP%\\_MEI… und setzt Variablen, die dorthin zeigen
+    (z. B. QT_PLUGIN_PATH, PATH-Einträge, _MEIPASS2, _PYI_…). Ein davon gestartetes Avocontrol würde
+    sie erben, Qt-Bibliotheken aus dem fremden _MEI-Ordner laden und ihn damit sperren.
+    → (neue Umgebung, Liste entfernter bzw. bereinigter Variablen)"""
+    env = dict(os.environ if env is None else env)
+    mei = getattr(sys, "_MEIPASS", None)
+    changed = []
+    for key in list(env):
+        value = env[key]
+        if key.upper().startswith(("_MEIPASS", "_PYI_", "PYINSTALLER_")):
+            del env[key]
+            changed.append(key)
+        elif mei and key.upper() == "PATH":
+            parts = [x for x in value.split(os.pathsep) if x and not x.lower().startswith(mei.lower())]
+            if os.pathsep.join(parts) != value:
+                env[key] = os.pathsep.join(parts)
+                changed.append(key)
+        elif mei and mei.lower() in value.lower():
+            del env[key]
+            changed.append(key)
+    return env, changed
 
 
 def launch(exe, hidden=False):
     """Avocontrol unabhängig vom Setup starten. → kurze Beschreibung für das Setup-Log.
 
-    Avocontrol-Setup.exe ist ein PyInstaller-onefile-Programm: Sein äußerer Prozess wartet, bis alle
-    Prozesse seines Job-Objekts beendet sind. Ein normal gestartetes Avocontrol gehörte dazu – das Setup
-    blieb dann unsichtbar so lange offen wie Avocontrol (CI: Abbruch nach 6 h). Darum aus dem Job lösen;
-    erlaubt der Job das nicht, wie bisher starten."""
+    Ohne bereinigte Umgebung blieb der äußere Setup-Prozess (PyInstaller onefile) so lange offen wie das
+    gestartete Avocontrol (CI: Abbruch nach 6 h). Zusätzlich wird versucht, den Prozess aus einem
+    Job-Objekt zu lösen; erlaubt der Job das nicht, wird normal gestartet."""
     args = [str(exe), "-m", "avocontrol_win"] + (["--hidden"] if hidden else [])
+    env, changed = clean_environment()
     base = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    job = in_job()
+    common = dict(cwd=str(Path(exe).parent), close_fds=True, env=env)
+    info = f"env cleaned: {','.join(changed) or '-'}"
     try:
-        subprocess.Popen(args, cwd=str(Path(exe).parent), close_fds=True, creationflags=base | CREATE_BREAKAWAY_FROM_JOB)
-        return f"launched (in_job={job}, breakaway)"
+        subprocess.Popen(args, creationflags=base | CREATE_BREAKAWAY_FROM_JOB, **common)
+        return f"launched ({info}; breakaway)"
     except OSError as e:             # Job ohne JOB_OBJECT_LIMIT_BREAKAWAY_OK → Zugriff verweigert
-        subprocess.Popen(args, cwd=str(Path(exe).parent), close_fds=True, creationflags=base)
-        return f"launched (in_job={job}, breakaway refused: {e.winerror if hasattr(e, 'winerror') else e})"
+        subprocess.Popen(args, creationflags=base, **common)
+        return f"launched ({info}; breakaway refused: {getattr(e, 'winerror', e)})"
 
 
 def uninstall(folder=None):

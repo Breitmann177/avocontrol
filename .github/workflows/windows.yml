@@ -72,6 +72,9 @@ jobs:
             Write-Host "---- ${what}: setup log"; Get-Content $log -ErrorAction SilentlyContinue
             Write-Host "---- processes"; Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'Avocontrol*' } |
               Format-Table ProcessId, ParentProcessId, Name, CommandLine -AutoSize -Wrap | Out-String -Width 300
+            Write-Host "---- modules from a _MEI folder"
+            Get-Process Avocontrol -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } |
+              Where-Object { $_.FileName -like '*\_MEI*' } | Select-Object -ExpandProperty FileName
           }
           $p = Start-Process -FilePath .\Avocontrol-Setup.exe -ArgumentList '/SILENT' -PassThru
           if (-not $p.WaitForExit(180000)) { Show-Diag "setup did not exit within 180 s"; throw "setup hangs" }
